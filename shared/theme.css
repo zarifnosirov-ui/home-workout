@@ -137,12 +137,13 @@ input:focus-visible, select:focus-visible, .tm-input:focus-visible, .input:focus
 .tm-stats div { background: var(--surface); border-radius: 0; padding: 10px 12px; }
 
 /* ---------- week strip: calendar circles ---------- */
-.day { background: none; border: 0; border-radius: 0; padding: 4px 0; color: var(--muted); }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.day { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 0; font-size: 12px; color: var(--muted); text-transform: capitalize; }
 .day b { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; color: var(--text); }
-.day.today { border: 0; }
 .day.today b { background: var(--text); color: var(--bg); }
-.day .dot { background: transparent; }
+.day .dot { width: 6px; height: 6px; border-radius: 50%; background: transparent; }
 .day.done .dot { background: var(--accent); }
+.day.done:not(.today) b { box-shadow: inset 0 0 0 2px var(--accent); }
 .tm-day { background: none; border-radius: 10px; }
 .tm-day.tm-today { outline: 0; background: var(--surface2); }
 
@@ -168,3 +169,18 @@ input:focus-visible, select:focus-visible, .tm-input:focus-visible, .input:focus
 /* ---------- floating bits ---------- */
 .toast, .tm-toast { background: var(--dark-btn); color: var(--dark-btn-text); border-radius: 12px; box-shadow: var(--shadow-lift); font-weight: 600; }
 .tm-banner-in { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border-radius: 20px; box-shadow: var(--shadow-lift); }
+
+/* ---------- "today" card pieces (both programs) ---------- */
+.eyebrow { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.hero .eyebrow, .card.hero .eyebrow { color: var(--accent); }
+.hero-title { font-size: 30px; font-weight: 800; letter-spacing: -.035em; line-height: 1.12; margin: 0; }
+.meta { display: flex; gap: 8px; flex-wrap: wrap; }
+.meta span { background: var(--surface2); color: var(--text); padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.card.hero > button.big { min-height: 56px; font-size: 1.1rem; }
+details.what summary { cursor: pointer; font-weight: 600; color: var(--muted); list-style: none; padding: 4px 0; }
+details.what summary::-webkit-details-marker { display: none; }
+details.what summary::after { content: " ▾"; }
+details.what[open] summary::after { content: " ▴"; }
+.card.kegel.row { flex-wrap: nowrap; }
+.card.kegel .kegel-btn { flex: none; padding: 0 22px; }
+.hero .btn.ghost { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }

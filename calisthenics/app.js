@@ -240,42 +240,61 @@ function renderHome() {
   const type = nextWorkoutType();
   const w = P.workouts[type];
   const due = daysUntilDue();
-  const dueText = due <= 0
-    ? (due < 0 ? `<span class="tag warn">${t(`${-due} day${due === -1 ? '' : 's'} overdue`, `просрочено на ${-due} ${HWP.plural(-due, 'день', 'дня', 'дней')}`)}</span>` : `<span class="tag good">${t('Due today', 'Сегодня')}</span>`)
-    : `<span class="tag">${t(`Rest day — next in ${due} day${due > 1 ? 's' : ''}`, `День отдыха — следующая через ${due} ${HWP.plural(due, 'день', 'дня', 'дней')}`)}</span>`;
+  const last = lastWorkout();
+  const doneToday = !!last && dayKey(last.date) === today();
   const kDone = KEGEL && kegelDoneToday();
   const kl = P.kegel.levels[DATA.kegelLevel];
   const hour = new Date().getHours();
   const greet = hour < 12 ? t('Good morning', 'Доброе утро') : hour < 18 ? t('Good afternoon', 'Добрый день') : t('Good evening', 'Добрый вечер');
   const name = HWP.profile.name ? ', ' + esc(HWP.profile.name) : '';
+  const dateText = new Date().toLocaleDateString(LOCALE, { weekday: 'short', month: 'long', day: 'numeric' });
+  // one clear status line instead of "overdue" warnings
+  const status = doneToday ? t('Done today ✓', 'Сегодня уже сделано ✓')
+    : due > 0 ? t(`Rest day · next workout in ${due} day${due > 1 ? 's' : ''}`, `День отдыха · следующая через ${due} ${HWP.plural(due, 'день', 'дня', 'дней')}`)
+    : `${t('Today', 'Сегодня')} · ${dateText}`;
+  const resting = doneToday || due > 0;
+  // this week, Monday to Sunday
+  const d = new Date(), ws = new Date(d); ws.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  const doneDays = new Set(DATA.workouts.map(x => dayKey(x.date)));
+  let week = '', weekCount = 0;
+  for (let i = 0; i < 7; i++) {
+    const x = new Date(ws); x.setDate(ws.getDate() + i); const k = dayKey(x);
+    if (doneDays.has(k)) weekCount++;
+    week += `<div class="day${doneDays.has(k) ? ' done' : ''}${k === today() ? ' today' : ''}"><span>${x.toLocaleDateString(LOCALE, { weekday: 'short' }).replace('.', '')}</span><b>${x.getDate()}</b><span class="dot"></span></div>`;
+  }
 
   $app.innerHTML = `
     <h1>${greet}${name}</h1>
-    <p class="muted">${new Date().toLocaleDateString(LOCALE, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
-    ${notices()}
 
     <div class="card hero stack">
-      <div class="row spread"><h2 style="margin:0">${esc(L(w.name))}</h2>${dueText}</div>
-      <p class="muted" style="margin:0">${esc(L(w.focus))} · ~35 ${t('min', 'мин')}</p>
-      <ul class="list">
-        ${w.tracks.map(tk => { const l = level(tk); return `<li class="row spread"><span>${esc(L(l.name))}</span><span class="muted small">${l.sets}×${l.min}–${l.max}${unitLabel(l)}</span></li>`; }).join('')}
-      </ul>
-      <button class="primary block big" id="start">${due > 0 ? t('Start anyway', 'Всё равно начать') : t('Start workout', 'Начать тренировку')}</button>
-      ${due > 0 ? `<p class="small muted center" style="margin:0">${t('Rest days are when muscle is built. A walk or stretching is perfect today.', 'Мышцы растут в дни отдыха. Сегодня идеально подойдёт прогулка или растяжка.')}</p>` : ''}
+      <span class="eyebrow">${status}</span>
+      <h2 class="hero-title">${esc(L(w.name))}</h2>
+      <p class="muted" style="margin:0">${esc(L(w.focus))}</p>
+      <div class="meta"><span>~35 ${t('min', 'мин')}</span><span>${w.tracks.length} ${t('exercises', HWP.plural(w.tracks.length, 'упражнение', 'упражнения', 'упражнений'))}</span><span>${t('warm-up included', 'с разминкой')}</span></div>
+      <button class="${resting ? '' : 'primary '}block big" id="start">${resting ? t('Start anyway', 'Всё равно начать') : '▶ ' + t('Start workout', 'Начать тренировку')}</button>
+      ${resting ? `<p class="small muted center" style="margin:0">${t('Muscle is built on rest days. A walk or stretching is perfect today.', 'Мышцы растут в дни отдыха. Сегодня идеально подойдёт прогулка или растяжка.')}</p>` : ''}
+      <details class="what"><summary>${t("What's in it", 'Что в тренировке')}</summary>
+        <ul class="list">
+          ${w.tracks.map(tk => { const l = level(tk); return `<li class="row spread"><span>${esc(L(l.name))}</span><span class="muted small">${l.sets}×${l.min}–${l.max}${unitLabel(l)}</span></li>`; }).join('')}
+        </ul>
+      </details>
     </div>
 
-    ${KEGEL ? `<div class="card kegel stack">
-      <div class="row spread"><h2 style="margin:0">${t('Daily Kegel', 'Кегель на каждый день')}</h2>${kDone ? `<span class="tag good">${t('Done today ✓', 'Сделано ✓')}</span>` : `<span class="tag">${t('Not done yet', 'Ещё не сделано')}</span>`}</div>
-      <p class="muted" style="margin:0">${esc(L(kl.name))} · ${kl.hold}${t('s holds', ' с удержание')} · ~${Math.round(kegelSessionSeconds() / 60)} ${t('min', 'мин')}</p>
-      <button class="kegel-btn block" id="kegel">${kDone ? t('Do another session', 'Ещё одна сессия') : t('Start Kegel session', 'Начать Кегель')}</button>
+    ${KEGEL ? `<div class="card kegel row spread">
+      <div><h3 style="margin:0">${t('Kegel', 'Кегель')} ${kDone ? '✓' : ''}</h3><p class="muted small" style="margin:0">${kDone ? t('Done today', 'Сегодня сделано') : `~${Math.round(kegelSessionSeconds() / 60)} ${t('min', 'мин')} · ${esc(L(kl.name))}`}</p></div>
+      <button class="kegel-btn" id="kegel">${kDone ? t('Again', 'Ещё раз') : t('Start', 'Начать')}</button>
     </div>` : ''}
+
+    <section class="stack">
+      <div class="row spread"><h2 style="margin:0">${t('This week', 'Эта неделя')}</h2><span class="tag good">${weekCount} ${t('of', 'из')} 3</span></div>
+      <div class="week">${week}</div>
+    </section>
 
     <div class="stats">
       <div class="stat"><b>${DATA.workouts.length}</b><span>${t('workouts total', 'тренировок всего')}</span></div>
-      <div class="stat"><b>${workoutsLast7()}</b><span>${t('workouts, last 7 days', 'тренировок за 7 дней')}</span></div>
-      ${KEGEL ? `<div class="stat"><b>${kegelStreak()}</b><span>${t('day Kegel streak', 'дней Кегеля подряд')}</span></div>
-      <div class="stat"><b>${DATA.kegel.length}</b><span>${t('Kegel sessions', 'сессий Кегеля')}</span></div>` : ''}
-    </div>`;
+      <div class="stat"><b>${workoutStreak()}</b><span>${t('workouts in a row', 'тренировок подряд')}</span></div>
+    </div>
+    ${notices()}`;
   document.getElementById('start').onclick = () => startWorkout(type);
   const bak = document.getElementById('nbak');
   if (bak) bak.onclick = backup;
