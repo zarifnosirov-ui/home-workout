@@ -17,7 +17,8 @@ const local = () => { try { return JSON.parse(localStorage.getItem(LOCAL)) || {}
 const setLocal = patch => { try { localStorage.setItem(LOCAL, JSON.stringify({ ...local(), ...patch })); } catch {} };
 
 export async function start(cfg, opts = {}) {
-  const app = F.initializeApp(cfg);
+  // each profile on this phone has its own Firebase app name → its own anonymous account
+  const app = opts.appName ? F.initializeApp(cfg, opts.appName) : F.initializeApp(cfg);
   auth = F.getAuth(app);
   if (opts.emulator) F.connectAuthEmulator(auth, `http://${opts.emulator}:9099`, { disableWarnings: true });
   try {

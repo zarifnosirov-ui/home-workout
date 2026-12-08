@@ -796,27 +796,29 @@ function renderSettings() {
   $app.innerHTML = `
     <h1>${t('Settings', 'Настройки')}</h1>
     <div id="profile">${HWP.team.profileHTML()}</div>
-    <div class="card stack">
-      <div><label for="rest">${t('Rest between sets (seconds)', 'Отдых между подходами (секунд)')}</label><input id="rest" type="number" min="15" max="300" step="15" value="${s.restSeconds}" style="width:100%"></div>
-      <label class="row" style="color:var(--text);font-size:1rem"><input type="checkbox" id="sound" ${s.sound ? 'checked' : ''} style="min-height:auto;width:22px;height:22px"> ${t('Sound cues', 'Звуковые сигналы')}</label>
-      <label class="row" style="color:var(--text);font-size:1rem"><input type="checkbox" id="vib" ${s.vibrate ? 'checked' : ''} style="min-height:auto;width:22px;height:22px"> ${t('Vibration (phones)', 'Вибрация (телефоны)')}</label>
+
+    <div class="card set-list">
+      <label class="set-row"><span>${t('Rest between sets', 'Отдых между подходами')}<small>${t('seconds', 'секунд')}</small></span><input id="rest" type="number" min="15" max="300" step="15" value="${s.restSeconds}"></label>
+      <label class="set-row"><span>${t('Sound cues', 'Звуковые сигналы')}</span><input type="checkbox" class="switch" id="sound" ${s.sound ? 'checked' : ''}></label>
+      <label class="set-row"><span>${t('Vibration', 'Вибрация')}</span><input type="checkbox" class="switch" id="vib" ${s.vibrate ? 'checked' : ''}></label>
     </div>
 
-    <div class="card stack">
-      <h2>${t('Exercise levels', 'Уровни упражнений')}</h2>
-      <p class="muted small" style="margin:0">${t('The app levels you up automatically. Change here if a variation is too easy or too hard.', 'Приложение повышает уровень само. Меняйте здесь, если вариант слишком лёгкий или тяжёлый.')}</p>
-      ${Object.entries(P.tracks).map(([k, tr]) => `<div><label for="lv-${k}">${esc(L(tr.title))}</label>
-        <select id="lv-${k}" data-track="${k}" style="width:100%">${tr.levels.map((l, i) => `<option value="${i}" ${i === DATA.levels[k] ? 'selected' : ''}>${i + 1}. ${esc(L(l.name))}</option>`).join('')}</select></div>`).join('')}
-      ${KEGEL ? `<div><label for="lv-kegel">${t('Kegel', 'Кегель')}</label>
-        <select id="lv-kegel" style="width:100%">${P.kegel.levels.map((l, i) => `<option value="${i}" ${i === DATA.kegelLevel ? 'selected' : ''}>${esc(L(l.name))}</option>`).join('')}</select></div>` : ''}
-    </div>
+    <details class="card">
+      <summary>${t('Exercise levels', 'Уровни упражнений')}</summary>
+      <p class="muted small" style="margin:0 0 4px">${t('The app levels you up by itself. Change only if a variation is too easy or too hard.', 'Приложение повышает уровень само. Меняйте, только если вариант слишком лёгкий или тяжёлый.')}</p>
+      <div class="set-list">
+      ${Object.entries(P.tracks).map(([k, tr]) => `<label class="set-row"><span>${esc(L(tr.title))}</span>
+        <select data-track="${k}">${tr.levels.map((l, i) => `<option value="${i}" ${i === DATA.levels[k] ? 'selected' : ''}>${i + 1}. ${esc(L(l.name))}</option>`).join('')}</select></label>`).join('')}
+      ${KEGEL ? `<label class="set-row"><span>${t('Kegel', 'Кегель')}</span>
+        <select id="lv-kegel">${P.kegel.levels.map((l, i) => `<option value="${i}" ${i === DATA.kegelLevel ? 'selected' : ''}>${esc(L(l.name))}</option>`).join('')}</select></label>` : ''}
+      </div>
+    </details>
 
-    <div class="card stack">
-      <h2>${t('Your data', 'Ваши данные')}</h2>
-      <p class="muted small" style="margin:0">${t('Your workouts are stored on this device. If you pair up in the Together tab, only a summary (which days you trained, streaks) is shared — never body weight. Save a backup now and then (to iCloud Drive / Files, or AirDrop it to your laptop).', 'Тренировки хранятся на этом устройстве. Если вы в паре (вкладка «Вместе»), партнёру видна только сводка (в какие дни были тренировки, серии) — вес никогда. Время от времени сохраняйте копию (в iCloud Drive / Файлы или по AirDrop на ноутбук).')}</p>
-      <p class="small" style="margin:0">${t('Last backup', 'Последняя копия')}: <b>${DATA.lastBackup ? fmtDate(DATA.lastBackup) : t('never', 'ни разу')}</b></p>
-      <div class="row wrap"><button class="primary" id="bak">${t('Save backup', 'Сохранить копию')}</button><button id="imp">${t('Restore from backup…', 'Восстановить из копии…')}</button></div>
+    <div class="card set-list">
+      <div class="set-row"><span>${t('Backup', 'Резервная копия')}<small>${t('Last', 'Последняя')}: ${DATA.lastBackup ? fmtDate(DATA.lastBackup) : t('never', 'ни разу')}</small></span><button class="primary small-btn" id="bak">${t('Save', 'Сохранить')}</button></div>
+      <div class="set-row"><span>${t('Restore from a backup', 'Восстановить из копии')}</span><button class="small-btn" id="imp">${t('Choose file', 'Выбрать файл')}</button></div>
       <input type="file" id="file" accept="application/json,.json" hidden>
+      <p class="muted small" style="margin:8px 0 0">${t('Data lives on this phone. Your partner only sees a summary, never your weight.', 'Данные хранятся на телефоне. Партнёр видит только сводку, вес — никогда.')}</p>
     </div>
     <p class="center small muted">Home Workout</p>`;
 

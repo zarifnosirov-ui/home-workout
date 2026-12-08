@@ -79,10 +79,12 @@
       $app.innerHTML = `<div class="wrap">
         <div class="progress" aria-hidden="true"><i style="width:${Math.round((step + 1) / list.length * 100)}%"></i></div>
         ${body}
+        ${!step && HW.profiles.stashed().length ? `<div class="others"><span class="muted">${HW.tr('Уже есть на этом телефоне:', 'Already on this phone:')}</span>${HW.profiles.stashed().map(p => `<button type="button" class="link" data-open="${esc(p.id)}">← ${esc(p.name || HW.programName(p.program))}</button>`).join('')}</div>` : ''}
         <div class="row">${step ? `<button class="btn ghost" id="back">${HW.tr('Назад', 'Back')}</button>` : ''}
         <button class="btn" id="next"${ready ? '' : ' disabled'}>${last ? HW.tr('Начать', 'Start') : HW.tr('Дальше', 'Next')}</button></div>
       </div>`;
 
+      for (const b of $app.querySelectorAll('[data-open]')) b.onclick = () => HW.profiles.switchTo(b.dataset.open);
       for (const b of $app.querySelectorAll('[data-k]')) b.onclick = () => {
         let v = b.dataset.v; if (b.dataset.k === 'kegel') v = v === 'true';
         A[b.dataset.k] = v;
