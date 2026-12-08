@@ -1,0 +1,186 @@
+/* One look for every screen: start screen, both programs and the Together tab.
+   Loaded after each page's own CSS, so it sets the colours and the shared components.
+   Style: white space, big bold headings, hairline dividers, soft shadows, one coral accent.
+   Both naming schemes are set: calisthenics uses --text/--surface-2/--accent-text,
+   postpartum uses --fg/--surface2/--accent-ink. */
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --display: var(--font); --body: var(--font);
+  --bg: #ffffff; --surface: #ffffff; --surface-2: #f7f7f7; --surface2: #f7f7f7;
+  --text: #222222; --fg: #222222; --muted: #6a6a6a; --faint: #929292;
+  --line: #ebebeb; --line-strong: #dddddd;
+  --accent: #e8475f; --accent-2: #d4316a; --accent-text: #ffffff; --accent-ink: #ffffff; --accent-soft: #fff0f2;
+  --sage: #0e8a5f; --sage-soft: #ebf7f1;
+  --kegel: #6e56cf; --kegel-soft: #f3f0ff;
+  --warn: #b4540a; --warn-soft: #fff5e8; --stop: #c13515; --stop-soft: #fff0ed;
+  --dark-btn: #222222; --dark-btn-text: #ffffff;
+  --shadow: 0 6px 20px rgba(0, 0, 0, .10), 0 0 0 1px rgba(0, 0, 0, .03);
+  --shadow-lift: 0 8px 28px rgba(0, 0, 0, .16);
+  --radius: 16px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121212; --surface: #1c1c1c; --surface-2: #262626; --surface2: #262626;
+    --text: #f5f5f5; --fg: #f5f5f5; --muted: #a8a8a8; --faint: #7a7a7a;
+    --line: #2c2c2c; --line-strong: #3a3a3a;
+    --accent: #ff5c73; --accent-2: #f2407f; --accent-text: #ffffff; --accent-ink: #ffffff; --accent-soft: #3a1c23;
+    --sage: #4cc794; --sage-soft: #16291f;
+    --kegel: #a28bff; --kegel-soft: #251f3d;
+    --warn: #f0a85a; --warn-soft: #33240f; --stop: #ff8a75; --stop-soft: #3a1c16;
+    --dark-btn: #f5f5f5; --dark-btn-text: #121212;
+    --shadow: 0 6px 20px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .06);
+    --shadow-lift: 0 8px 28px rgba(0, 0, 0, .6);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121212; --surface: #1c1c1c; --surface-2: #262626; --surface2: #262626;
+  --text: #f5f5f5; --fg: #f5f5f5; --muted: #a8a8a8; --faint: #7a7a7a;
+  --line: #2c2c2c; --line-strong: #3a3a3a;
+  --accent: #ff5c73; --accent-2: #f2407f; --accent-text: #ffffff; --accent-ink: #ffffff; --accent-soft: #3a1c23;
+  --sage: #4cc794; --sage-soft: #16291f;
+  --kegel: #a28bff; --kegel-soft: #251f3d;
+  --warn: #f0a85a; --warn-soft: #33240f; --stop: #ff8a75; --stop-soft: #3a1c16;
+  --dark-btn: #f5f5f5; --dark-btn-text: #121212;
+  --shadow: 0 6px 20px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .06);
+  --shadow-lift: 0 8px 28px rgba(0, 0, 0, .6);
+  color-scheme: dark;
+}
+
+/* ---------- base ---------- */
+html, body { background: var(--bg); }
+body { font-family: var(--font); color: var(--text); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+h1 { font-family: var(--font); font-size: 30px; font-weight: 800; letter-spacing: -.035em; line-height: 1.12; }
+h2 { font-family: var(--font); font-size: 21px; font-weight: 700; letter-spacing: -.025em; line-height: 1.25; }
+h3 { font-weight: 700; letter-spacing: -.01em; }
+.muted { color: var(--muted); }
+::selection { background: var(--accent-soft); }
+
+/* ---------- cards: hairline by default, the main one floats on a soft shadow ---------- */
+.card, .tm-card, details.k, .figcard {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: none;
+}
+.card { padding: 20px; }
+.card.hero, .hero {
+  background: var(--surface); color: var(--text); border: 0; box-shadow: var(--shadow); border-radius: 20px;
+}
+.card.kegel { background: var(--surface); border-color: var(--line); }
+
+/* postpartum's big "today" card was a solid colour block: now a white floating card */
+.hero { padding: 22px; gap: 16px; }
+.hero .eyebrow { color: var(--accent); opacity: 1; }
+.hero h1 { font-size: 30px; }
+.hero .btn { background: linear-gradient(90deg, var(--accent), var(--accent-2)); color: var(--accent-ink); }
+.hero .meta span, :root[data-theme="dark"] .hero .meta span { background: var(--surface2); color: var(--text); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hero .meta span { background: var(--surface2); } }
+
+/* ---------- buttons ---------- */
+button.primary, .btn, .tm-btn, button.kegel-btn {
+  border: 0; border-radius: 12px; font-weight: 700; letter-spacing: -.01em;
+  transition: transform .12s ease, filter .12s ease, box-shadow .12s ease;
+}
+button.primary, .btn, .tm-btn {
+  background: linear-gradient(90deg, var(--accent), var(--accent-2)); color: var(--accent-text);
+}
+button.primary:active, .btn:active, .tm-btn:active, button.kegel-btn:active, .opt:active, .tm-pill:active { transform: scale(.97); }
+button.kegel-btn { background: var(--dark-btn); color: var(--dark-btn-text); }
+/* secondary: white with a dark outline */
+.btn.ghost, .tm-btn.tm-ghost {
+  background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--text);
+}
+.tm-banner .tm-btn { background: #fff; color: #222; box-shadow: none; }
+.tm-link { color: var(--text); text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+button.ghost:not(.btn) { color: var(--text); font-weight: 600; }
+button.primary:disabled, .btn:disabled, .tm-btn:disabled { background: var(--line-strong); color: #fff; opacity: 1; }
+
+/* ---------- chips, tags, pills ---------- */
+.tag, .chip, .tm-chip { white-space: nowrap; border-radius: 999px; font-weight: 600; background: var(--surface2); color: var(--text); }
+.tag.good, .chip.sage { background: var(--sage-soft); color: var(--sage); }
+.tag.warn, .chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.accent { background: var(--accent-soft); color: var(--accent); }
+.tm-pill {
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font-weight: 600;
+}
+.tm-pill[aria-pressed="true"] {
+  border-color: var(--text); background: var(--surface2); color: var(--text); box-shadow: inset 0 0 0 1px var(--text);
+}
+
+/* ---------- choices (start screen, onboarding) ---------- */
+.opt {
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; color: var(--text);
+  transition: box-shadow .15s ease, background .15s ease, transform .12s ease;
+}
+.opt[aria-pressed="true"] { border-color: var(--text); background: var(--surface2); box-shadow: inset 0 0 0 1px var(--text); }
+.seg, .tm-seg { background: var(--surface2); border-radius: 12px; }
+.seg button, .tm-seg button { border-radius: 9px; }
+.seg button[aria-pressed="true"], .tm-seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+
+/* ---------- inputs ---------- */
+input[type=number], input[type=date], input[type=text], select, .tm-input, .input {
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; color: var(--text);
+}
+input:focus-visible, select:focus-visible, .tm-input:focus-visible, .input:focus-visible {
+  outline: none; border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text);
+}
+.btn:focus-visible, .opt:focus-visible, .tab:focus-visible, button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* ---------- numbers: one card split by hairlines ---------- */
+.stats, .stat-grid {
+  gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+}
+.stat { background: var(--surface); border: 0; border-radius: 0; padding: 16px; }
+.stat b, .tm-stats b { font-family: var(--font); font-weight: 800; letter-spacing: -.03em; }
+.stat b { font-size: 28px; }
+.stat span { color: var(--muted); }
+.tm-stats { gap: 1px; background: var(--tm-line, var(--line)); border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+.tm-stats div { background: var(--surface); border-radius: 0; padding: 10px 12px; }
+
+/* ---------- week strip: calendar circles ---------- */
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.day { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 0; font-size: 12px; color: var(--muted); text-transform: capitalize; }
+.day b { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; color: var(--text); }
+.day.today b { background: var(--text); color: var(--bg); }
+.day .dot { width: 6px; height: 6px; border-radius: 50%; background: transparent; }
+.day.done .dot { background: var(--accent); }
+.day.done:not(.today) b { box-shadow: inset 0 0 0 2px var(--accent); }
+.tm-day { background: none; border-radius: 10px; }
+.tm-day.tm-today { outline: 0; background: var(--surface2); }
+
+/* ---------- lists, notes, progress ---------- */
+.list li, .ex, table.log td { border-color: var(--line); }
+.block-h { color: var(--text); }
+.note { border-radius: 14px; }
+.progress-bar, .tm-bar { background: var(--surface2); }
+.progress-bar > div, .tm-bar i { background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+.tm-me { border: 1px dashed var(--line-strong); }
+
+/* ---------- bottom tab bar ---------- */
+#tabs, nav.tabs {
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px);
+  border-top: 1px solid var(--line);
+}
+#tabs button, .tab { color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: 0; background: none; }
+#tabs button.active, .tab[aria-current="page"] { color: var(--accent); background: none; }
+#tabs button span { display: grid; place-items: center; height: 26px; }
+#tabs button svg, .tab svg { width: 24px; height: 24px; }
+
+/* ---------- floating bits ---------- */
+.toast, .tm-toast { background: var(--dark-btn); color: var(--dark-btn-text); border-radius: 12px; box-shadow: var(--shadow-lift); font-weight: 600; }
+.tm-banner-in { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border-radius: 20px; box-shadow: var(--shadow-lift); }
+
+/* ---------- "today" card pieces (both programs) ---------- */
+.eyebrow { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.hero .eyebrow, .card.hero .eyebrow { color: var(--accent); }
+.hero-title { font-size: 30px; font-weight: 800; letter-spacing: -.035em; line-height: 1.12; margin: 0; }
+.meta { display: flex; gap: 8px; flex-wrap: wrap; }
+.meta span { background: var(--surface2); color: var(--text); padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.card.hero > button.big { min-height: 56px; font-size: 1.1rem; }
+details.what summary { cursor: pointer; font-weight: 600; color: var(--muted); list-style: none; padding: 4px 0; }
+details.what summary::-webkit-details-marker { display: none; }
+details.what summary::after { content: " ▾"; }
+details.what[open] summary::after { content: " ▴"; }
+.card.kegel.row { flex-wrap: nowrap; }
+.card.kegel .kegel-btn { flex: none; padding: 0 22px; }
+.hero .btn.ghost { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }

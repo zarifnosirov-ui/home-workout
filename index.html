@@ -4,20 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Home Workout</title>
-  <meta name="theme-color" content="#0f1412">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Workout">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <script src="shared/profile.js"></script>
   <script>
     // Already set up: go straight to the chosen program.
     if (HW.profile && HW.profile.setupDone) HW.goToProgram();
   </script>
   <link rel="stylesheet" href="shared/hub.css">
+  <link rel="stylesheet" href="shared/theme.css">
 </head>
 <body>
   <main id="app" aria-live="polite"></main>

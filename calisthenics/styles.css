@@ -1,36 +1,4 @@
-:root {
-  --bg: #f4f5f2;
-  --surface: #ffffff;
-  --surface-2: #eceee9;
-  --text: #161a17;
-  --muted: #5f6862;
-  --line: #d9ddd6;
-  --accent: #1f8a5b;
-  --accent-text: #ffffff;
-  --accent-soft: #d6efe2;
-  --warn: #b5541c;
-  --kegel: #7b4fd0;
-  --kegel-soft: #e9e0fa;
-  --radius: 14px;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f1412;
-    --surface: #171d1a;
-    --surface-2: #202824;
-    --text: #e9eee9;
-    --muted: #96a29a;
-    --line: #2b3530;
-    --accent: #3cc486;
-    --accent-text: #08130d;
-    --accent-soft: #173a2a;
-    --warn: #f08a4b;
-    --kegel: #a98af0;
-    --kegel-soft: #2a2140;
-    color-scheme: dark;
-  }
-}
+/* Colours and shared components come from ../shared/theme.css (loaded after this file). */
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }

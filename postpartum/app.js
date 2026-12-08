@@ -274,20 +274,22 @@ function viewToday(){
   if(early) notes.push(`<div class="note warn">${ICON.info}<p>${tr(`<strong>Первые ${cs?8:6} недель</strong> — только дыхание, тазовое дно, осанка и прогулки. Перед переходом к следующей фазе нужен осмотр врача (обычно на 6-й неделе).`,`<strong>The first ${cs?8:6} weeks</strong> are only breathing, pelvic floor, posture and walks. See your doctor before moving to the next phase (usually at the 6-week check).`)}</p></div>`);
   else if(!p.cleared) notes.push(`<div class="note warn">${ICON.info}<p>${tr("Отметьте в настройках, когда врач разрешит нагрузки. До этого программа не поднимается выше бережных упражнений.","Mark it in Settings once your doctor clears you for exercise. Until then the program stays with gentle exercises.")}</p></div>`);
   if(capped) notes.push(`<div class="note stop">${ICON.warn}<p>${tr("Есть симптомы со стороны тазового дна, поэтому нагрузка ограничена фазой «Фундамент». Лучшее, что можно сделать, — показаться гинекологу или реабилитологу по тазовому дну.","You have pelvic floor symptoms, so the load is capped at the Foundation phase. The best thing to do is to see a gynaecologist or a pelvic floor physiotherapist.")}</p></div>`);
-  if(hasDR(p)) notes.push(`<div class="note sage">${ICON.check}<p>${tr("Программа учитывает диастаз: без скручиваний, полных планок и отжиманий с пола. Делайте проверку раз в 2 недели во вкладке «Прогресс».","The program accounts for diastasis: no crunches, full planks or floor push-ups. Check it every 2 weeks in the Progress tab.")}</p></div>`);
+  const info=[];
+  if(hasDR(p)) info.push(`<div class="note sage">${ICON.check}<p>${tr("Программа учитывает диастаз: без скручиваний, полных планок и отжиманий с пола. Делайте проверку раз в 2 недели во вкладке «Прогресс».","The program accounts for diastasis: no crunches, full planks or floor push-ups. Check it every 2 weeks in the Progress tab.")}</p></div>`);
   const focusName=FOCUS_NAME[wk.focus];
   return `
   <section class="hero" aria-labelledby="todayH">
-    <span class="eyebrow">${NAME()?esc(NAME())+", ":""}${tr("сегодня","today")} · ${DAYS[d.getDay()]}, ${EN?MONTHS[d.getMonth()]+" "+d.getDate():d.getDate()+" "+MONTHS[d.getMonth()]}</span>
+    <span class="eyebrow">${done?"✓ ":""}${NAME()?esc(NAME())+", ":""}${tr("сегодня","today")} · ${DAYS[d.getDay()]}, ${EN?MONTHS[d.getMonth()]+" "+d.getDate():d.getDate()+" "+MONTHS[d.getMonth()]}</span>
     <h1 id="todayH">${esc(focusName)}</h1>
     <p>${esc(FOCUS_SUB[wk.focus])}</p>
     <div class="meta"><span>${fmtDur(wk.total)}</span><span>${wk.items.length} ${plural(wk.items.length,"упражнение","упражнения","упражнений","exercise","exercises")}</span><span>${esc(PHASES[ph].name)}</span></div>
-    <button class="btn block" id="startBtn">${done?tr("Повторить тренировку","Repeat the workout"):tr("Начать тренировку","Start workout")}</button>
-    ${done?`<p style="font-weight:600">${tr("Сегодня уже сделано. Отличная работа.","Done for today. Great work.")}</p>`:""}
+    ${done?`<p style="font-weight:700">✓ ${tr("Сегодня уже сделано. Отличная работа!","Done for today. Great work!")}</p>`:""}
+    <button class="btn block${done?" ghost":""}" id="startBtn">${done?tr("Повторить тренировку","Repeat the workout"):"▶ "+tr("Начать тренировку","Start workout")}</button>
   </section>
   ${notes.join("")}
   <section class="stack"><div class="row" style="justify-content:space-between"><h2>${tr("Эта неделя","This week")}</h2><span class="chip sage">${countWeek()} ${tr("из","of")} 6</span></div><div class="week">${week}</div></section>
   <section class="card stack"><h2>${tr("План на сегодня","Today's plan")}</h2>${workoutList(wk)}</section>
+  ${info.join("")}
   <section class="card stack">
     <h2>${tr("Каждый день, вне тренировки","Every day, outside the workout")}</h2>
     <div class="ex-list">
@@ -544,7 +546,8 @@ tabs.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;save
 function applyTheme(){const t=S.profile&&S.profile.theme;if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);else document.documentElement.removeAttribute("data-theme")}
 
 /* ---------- onboarding ---------- */
-let OB=S._ob||{minutes:"15"}; let obStep=0;
+// The start screen already asked language and name, so go straight to the questions.
+let OB=S._ob||{minutes:"15"}; let obStep=1;
 const STEPS=[
  {k:"intro"},
  {k:"birth",q:tr("Когда были роды?","When was the birth?"),hint:tr("От этого зависит, какие упражнения уже безопасны.","This decides which exercises are already safe.")},
@@ -579,7 +582,7 @@ function renderOnboarding(){
     const ready=st.k==="birth"?!!OB.birth:st.multi?(OB[st.k]||[]).length>0:OB[st.k]!==undefined;
     inner=`<div class="stack-l" style="padding-top:20px">
       <div class="progress" aria-hidden="true"><i style="width:${pct}%"></i></div>
-      <div class="stack"><span class="eyebrow">${tr("Вопрос","Question")} ${obStep} ${tr("из","of")} ${STEPS.length-1}</span><h1>${esc(st.q)}</h1>${st.hint?`<p class="muted">${esc(st.hint)}</p>`:""}</div>
+      <div class="stack"><span class="eyebrow">${tr("Мамин тонус","Mom's Tone")} · ${tr("вопрос","question")} ${obStep} ${tr("из","of")} ${STEPS.length-1}</span><h1>${esc(st.q)}</h1>${st.hint?`<p class="muted">${esc(st.hint)}</p>`:""}${obStep===1?`<p class="muted small">${tr("Ответь на 6 коротких вопросов, и программа подстроится под твоё восстановление.","Answer 6 short questions and the program will fit your recovery.")}</p>`:""}</div>
       ${field}
       ${st.k==="symptoms"&&OB.symptoms&&OB.symptoms.length&&!OB.symptoms.includes("none")?`<div class="note warn">${ICON.info}<p>${tr("Это встречается у многих после родов. Программа сделает упор на тазовое дно и не даст нагрузку, которая усиливает симптомы. Стоит обсудить с гинекологом.","This happens to many people after birth. The program will focus on the pelvic floor and avoid load that makes symptoms worse. It's worth discussing with a gynaecologist.")}</p></div>`:""}
       <div class="row" style="flex-wrap:nowrap"><button class="btn ghost" id="obBack">${tr("Назад","Back")}</button><button class="btn" style="flex:1" id="obNext"${ready?"":" disabled"}>${obStep===STEPS.length-1?tr("Готово","Done"):tr("Дальше","Next")}</button></div>
@@ -596,7 +599,7 @@ function renderOnboarding(){
     }
     obStep++; S._ob=OB; save(); renderOnboarding(); window.scrollTo(0,0);
   };
-  const bk=$("#obBack"); if(bk) bk.onclick=()=>{obStep=Math.max(0,obStep-1);renderOnboarding()};
+  const bk=$("#obBack"); if(bk) bk.onclick=()=>{ if(obStep<=1){HWP.save({setupDone:false});location.href=HWP.ROOT;return} obStep--;renderOnboarding()};
   const bi=$("#obBirth"); if(bi) bi.oninput=()=>{OB.birth=bi.value;S._ob=OB;save();$("#obNext").disabled=!bi.value};
   app.querySelectorAll("[data-ob]").forEach(b=>b.onclick=()=>{
     const v=b.dataset.ob;
