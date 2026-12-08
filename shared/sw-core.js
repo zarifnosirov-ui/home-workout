@@ -9,7 +9,7 @@ const CACHE = self.HW_CACHE;
 const PREFIX = CACHE.split('-')[0] + '-';
 const SHELL = [
   '', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
-  'shared/profile.js', 'shared/team.js', 'shared/team.css', 'shared/hub.css', 'shared/sync.js',
+  'shared/profile.js', 'shared/team.js', 'shared/team.css', 'shared/hub.css', 'shared/theme.css', 'shared/sync.js',
   'shared/firebase-config.js', 'shared/vendor/firebase.js',
   'calisthenics/', 'calisthenics/index.html', 'calisthenics/app.js', 'calisthenics/program.js', 'calisthenics/styles.css',
   'postpartum/', 'postpartum/index.html', 'postpartum/app.js', 'postpartum/app.css', 'postpartum/en.js',
