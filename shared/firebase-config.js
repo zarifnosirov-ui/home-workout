@@ -10,5 +10,5 @@ window.HW_FIREBASE = {
   messagingSenderId: '144407757009',
   appId: '1:144407757009:web:d9d3a87017ca0d78da45f0',
   // Project settings → Cloud Messaging → Web Push certificates → Key pair
-  vapidKey: '',
+  vapidKey: 'BMhxtwpfr3_xNob7odN6AGVw-UuuSBrkt2-CPgst0uxh59ag5piOVmE_UZUWyVHNz05oRdVwJQAirqSAy_Wfsxo',
 };
