@@ -2,7 +2,7 @@
 // then: node rules-test.mjs
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, signInAnonymously, connectAuthEmulator } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, updateDoc, collection, writeBatch, serverTimestamp, arrayUnion, arrayRemove, query, where } from 'firebase/firestore';
+import { getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, updateDoc, collection, writeBatch, deleteDoc, serverTimestamp, arrayUnion, arrayRemove, query, where } from 'firebase/firestore';
 
 let n = 0, failed = 0;
 async function user() {
@@ -54,6 +54,30 @@ const inbox = await getDocs(query(collection(A.db, 'teams', T, 'nudges'), where(
 await expect('A marks the nudge seen', true, () => updateDoc(inbox.docs[0].ref, { seen: true }));
 await expect('A cannot change the nudge text', false, () => updateDoc(inbox.docs[0].ref, { text: 'changed' }));
 await expect('A saves a push token', true, () => setDoc(doc(A.db, 'users', A.uid), { tokens: arrayUnion('tok') }, { merge: true }));
+const RW = () => collection(A.db, 'teams', T, 'rewards');
+const rw = (o = {}) => ({ from: A.uid, to: B.uid, prize: 'Кино', amount: 100, count: 3, start: '2026-12-01', until: '2026-12-07', status: 'active', createdAt: serverTimestamp(), ...o });
+const r1 = doc(RW());
+await expect('A promises B a prize', true, () => setDoc(r1, rw()));
+await expect('A cannot promise a prize to self', false, () => setDoc(doc(RW()), rw({ to: A.uid })));
+await expect('A cannot promise to an outsider', false, () => setDoc(doc(RW()), rw({ to: X.uid })));
+await expect('B cannot create a prize pretending to be A', false, () => setDoc(doc(collection(B.db, 'teams', T, 'rewards')), rw({ from: A.uid, to: A.uid })));
+await expect('A cannot create an already-done prize', false, () => setDoc(doc(RW()), rw({ status: 'done' })));
+await expect('A cannot set count 0', false, () => setDoc(doc(RW()), rw({ count: 0 })));
+await expect('A cannot set until < start', false, () => setDoc(doc(RW()), rw({ until: '2026-11-01' })));
+await expect('A cannot add extra fields', false, () => setDoc(doc(RW()), rw({ hack: 1 })));
+await expect('X cannot read prizes', false, () => getDocs(collection(X.db, 'teams', T, 'rewards')));
+await expect('B reads prizes', true, () => getDocs(collection(B.db, 'teams', T, 'rewards')));
+await expect('A (giver) cannot mark it done', false, () => updateDoc(r1, { status: 'done', doneAt: serverTimestamp() }));
+await expect('B cannot mark it paid before done', false, () => updateDoc(doc(B.db, 'teams', T, 'rewards', r1.id), { status: 'paid', paidAt: serverTimestamp() }));
+await expect('B cannot raise the amount', false, () => updateDoc(doc(B.db, 'teams', T, 'rewards', r1.id), { amount: 99999 }));
+await expect('B (recipient) marks it done', true, () => updateDoc(doc(B.db, 'teams', T, 'rewards', r1.id), { status: 'done', doneAt: serverTimestamp() }));
+await expect('A cannot delete a done prize', false, () => deleteDoc(r1));
+await expect('B cannot mark it paid', false, () => updateDoc(doc(B.db, 'teams', T, 'rewards', r1.id), { status: 'paid', paidAt: serverTimestamp() }));
+await expect('A marks it paid', true, () => updateDoc(r1, { status: 'paid', paidAt: serverTimestamp() }));
+await expect('B cannot delete A prize', false, () => deleteDoc(doc(B.db, 'teams', T, 'rewards', r1.id)));
+await expect('A deletes a paid prize', true, () => deleteDoc(r1));
+const r2 = doc(RW()); const { amount: _a, ...noAmount } = rw(); await setDoc(r2, noAmount);
+await expect('A cancels an active prize', true, () => updateDoc(r2, { status: 'cancelled' }));
 await expect('B leaves the team', true, () => updateDoc(doc(B.db, 'teams', T), { members: arrayRemove(B.uid) }));
 await expect('B can no longer read summaries', false, () => getDoc(doc(B.db, 'teams', T, 'members', A.uid)));
 for (const u of [A, B, X]) await deleteApp(u.app);

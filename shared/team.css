@@ -58,3 +58,16 @@
 .tm-banner .tm-btn { background: var(--tm-ink); color: var(--tm-accent); align-self: flex-start; }
 @keyframes tm-in { from { transform: translateY(-100%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .tm-banner { animation: none; } }
+/* prizes */
+.tm-reward { border-top: 1px solid var(--tm-line); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.tm-reward:first-of-type { border-top: 0; padding-top: 0; }
+.tm-prize { font-size: 1.15rem; font-weight: 800; }
+.tm-bar { height: 10px; border-radius: 99px; background: var(--tm-surface2); overflow: hidden; }
+.tm-bar i { display: block; height: 100%; background: var(--tm-accent); border-radius: 99px; transition: width .4s; }
+.tm-rw-done .tm-chip, .tm-rw-paid .tm-chip { background: var(--tm-soft); color: var(--tm-accent); }
+.tm-rw-expired { opacity: .6; }
+.tm-rw-done .tm-btn { align-self: flex-start; }
+.tm-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.tm-pill { font: inherit; font-size: .9rem; font-weight: 600; min-height: 38px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--tm-line); background: var(--tm-surface); color: var(--tm-fg); cursor: pointer; }
+.tm-pill[aria-pressed="true"] { background: var(--tm-soft); border-color: var(--tm-accent); color: var(--tm-accent); }
+.tm-grow { flex: 1; display: flex; flex-direction: column; gap: 8px; }

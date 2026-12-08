@@ -15,8 +15,10 @@
   const localTeam = () => { try { return JSON.parse(localStorage.getItem('hw_team')) || {}; } catch { return {}; } };
 
   let S = null, starting = null, err = null;
-  let members = null, inbox = [];
-  let unsubM = null, unsubI = null;
+  let members = null, inbox = [], rewards = null;
+  let unsubM = null, unsubI = null, unsubR = null;
+  const notes = [];            // one-off banners: new prize, task done, prize handed over
+  const marking = new Set();   // rewards we are already marking as done
   let getSummary = null, el = null, pubTimer = null, busy = false;
 
   // ---------- connection ----------
@@ -38,11 +40,17 @@
   }
 
   function subscribe() {
-    if (unsubM) unsubM(); if (unsubI) unsubI();
-    members = null; inbox = [];
+    if (unsubM) unsubM(); if (unsubI) unsubI(); if (unsubR) unsubR();
+    members = null; inbox = []; rewards = null;
     if (!S || !S.state().teamId) return;
-    unsubM = S.watchMembers(list => { members = list; drawMembers(); showBanner(); }, e => console.warn(e));
+    unsubM = S.watchMembers(list => {
+      const before = (members || []).filter(m => !m.me).map(m => m.uid).join();
+      members = list;
+      drawMembers(); checkRewards(); drawRewards(); showBanner();
+      if (list.filter(m => !m.me).map(m => m.uid).join() !== before) drawRewardForm(); // partner joined/left
+    }, e => console.warn(e));
     unsubI = S.watchInbox(list => { inbox = list; showBanner(); }, e => console.warn(e));
+    unsubR = S.watchRewards(list => { rewards = list; checkRewards(); drawRewards(); drawRewardForm(); }, e => console.warn(e));
   }
 
   function fullSummary() {
@@ -53,6 +61,7 @@
   function publishNow() {
     if (!S || !S.state().teamId) return;
     S.publish(fullSummary()).catch(e => console.warn('publish', e));
+    checkRewards();
   }
 
   // ---------- helpers ----------
@@ -85,7 +94,16 @@
   function showBanner() {
     const old = document.querySelector('.tm-banner');
     const n = inbox[0];
-    if (!n) { if (old) old.remove(); return; }
+    if (!n) {
+      const note = notes[0];
+      if (!note) { if (old) old.remove(); return; }
+      const b = old || document.createElement('div');
+      b.className = 'tm tm-banner'; b.setAttribute('role', 'alert');
+      b.innerHTML = `<div class="tm-banner-in"><b>${esc(note.title)}</b><p>${esc(note.body)}</p><button type="button" class="tm-btn" data-ok>${esc(note.btn || 'OK')}</button></div>`;
+      if (!old) document.body.appendChild(b);
+      b.querySelector('[data-ok]').onclick = () => { notes.shift(); showBanner(); };
+      return;
+    }
     const who = nameOf(n.from);
     const title = n.kind === 'cheer'
       ? tr(`${who} хвалит тебя 👏`, `${who} cheered you 👏`)
@@ -134,6 +152,8 @@
       html += `<div id="tmMembers"></div>
         <div class="tm-card"><h2>${tr('Сообщение к толчку', 'Message with your nudge')}</h2>
         <input class="tm-input" id="tmMsg" maxlength="140" placeholder="${tr('Необязательно, напр. «Жду тебя на коврике!»', 'Optional, e.g. "See you on the mat!"')}"></div>
+        <div id="tmRewards"></div>
+        <div id="tmRewardForm"></div>
         <div id="tmMe"></div>
         ${notifHTML()}
         <div class="tm-card"><h2>${tr('Код пары', 'Pair code')}</h2>
@@ -144,6 +164,8 @@
     html += '</div>';
     el.innerHTML = html;
     drawMembers();
+    drawRewards();
+    drawRewardForm();
     bind();
   }
 
@@ -216,6 +238,176 @@
       try { await S.removeMember(b.dataset.remove); } catch (e) { toast(tr('Не получилось', 'Something went wrong')); }
     };
     for (const b of box.querySelectorAll('[data-act="share"]')) b.onclick = share;
+  }
+
+  // ---------- prizes: "do N workouts by <date> → prize" ----------
+  const today = () => ymd(new Date());
+  const addDays = (k, n) => { const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
+  const meUid = () => S && S.state().uid;
+  const others = () => (members || []).filter(m => !m.me);
+  function daysOf(uid) {
+    if (uid === meUid()) return fullSummary().days || {}; // my own: fresher than the published copy
+    const m = (members || []).find(x => x.uid === uid); return (m && m.days) || {};
+  }
+  function progressOf(r) {
+    const d = daysOf(r.to); let n = 0;
+    for (const k in d) if (k >= r.start && k <= r.until && d[k] && d[k].w) n++;
+    return n;
+  }
+  const stateOf = r => (r.status === 'active' && today() > r.until ? 'expired' : r.status);
+  function prizeText(r) {
+    const parts = [];
+    if (r.amount) parts.push(`${r.amount} ${tr('сомони', 'somoni')}`);
+    if (r.prize && r.prize !== '💰') parts.push(r.prize);
+    return parts.join(' + ') || '🎁';
+  }
+  function dayText(k) {
+    if (k === today()) return tr('сегодня', 'today');
+    if (k === addDays(today(), 1)) return tr('завтра', 'tomorrow');
+    return new Date(k + 'T12:00:00').toLocaleDateString(HW.lang === 'en' ? 'en-GB' : 'ru-RU', { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+  function goalText(r) {
+    const n = r.count;
+    const w = tr(`${n} ${HW.plural(n, 'тренировка', 'тренировки', 'тренировок')}`, `${n} ${HW.plural(n, 'workout', 'workouts')}`);
+    return r.start === r.until && r.until === today() ? tr(`${w} сегодня`, `${w} today`) : tr(`${w} до ${dayText(r.until)} включительно`, `${w} by ${dayText(r.until)}`);
+  }
+  const seen = (() => { try { return JSON.parse(localStorage.getItem('hw_rewards_seen')) || {}; } catch { return {}; } })();
+  function once(key) { if (seen[key]) return false; seen[key] = 1; try { localStorage.setItem('hw_rewards_seen', JSON.stringify(seen)); } catch {} return true; }
+
+  // Runs whenever progress or prizes change: marks my finished tasks as done and queues banners.
+  function checkRewards() {
+    if (!S || !rewards || members === null) return;
+    const me = meUid();
+    let added = false;
+    for (const r of rewards) {
+      const giver = nameOf(r.from), taker = nameOf(r.to), gf = (members.find(m => m.uid === r.from) || {}).gender, tf = (members.find(m => m.uid === r.to) || {}).gender;
+      if (r.to === me && r.status === 'active' && progressOf(r) >= r.count && !marking.has(r.id)) {
+        marking.add(r.id);
+        S.setRewardStatus(r.id, 'done').then(() => {
+          if (once('mydone:' + r.id)) { notes.push({ title: tr('🎉 Задание выполнено!', '🎉 Task complete!'), body: tr(`Приз: ${prizeText(r)}. ${giver} уже знает — жди вручения.`, `Prize: ${prizeText(r)}. ${giver} has been told — wait for it.`), btn: tr('Ура!', 'Yay!') }); showBanner(); }
+        }).catch(e => { console.warn(e); marking.delete(r.id); });
+        continue;
+      }
+      if (r.to === me && stateOf(r) === 'active' && once('new:' + r.id)) { added = true; notes.push({ title: tr(`🎁 ${giver} обещает тебе приз`, `🎁 ${giver} offers you a prize`), body: `${prizeText(r)} — ${goalText(r)}`, btn: tr('Принято! 💪', "Deal! 💪") }); }
+      if (r.from === me && r.status === 'done' && once('done:' + r.id)) { added = true; notes.push({ title: tr(`🎉 ${taker} ${verb(tf, 'выполнил', 'выполнила')} задание!`, `🎉 ${taker} completed the task!`), body: tr(`Пора вручить приз: ${prizeText(r)}. Потом отметь во вкладке «Вместе».`, `Time to hand over the prize: ${prizeText(r)}. Then mark it in the Together tab.`), btn: tr('Понятно', 'Got it') }); }
+      if (r.to === me && r.status === 'paid' && once('paid:' + r.id)) { added = true; notes.push({ title: tr(`❤️ ${giver} ${verb(gf, 'вручил', 'вручила')} приз`, `❤️ ${giver} handed over the prize`), body: prizeText(r), btn: tr('Спасибо ❤️', 'Thanks ❤️') }); }
+    }
+    if (added) showBanner();
+  }
+
+  function rewardCard(r) {
+    const me = meUid(), st = stateOf(r), p = Math.min(progressOf(r), r.count);
+    const head = r.to === me ? tr(`Тебе от ${nameOf(r.from)}`, `For you from ${nameOf(r.from)}`) : r.from === me ? tr(`Ты → ${nameOf(r.to)}`, `You → ${nameOf(r.to)}`) : `${nameOf(r.from)} → ${nameOf(r.to)}`;
+    const chip = {
+      active: tr(`Осталось ${r.count - p}`, `${r.count - p} to go`),
+      expired: tr('Время вышло', 'Time is up'),
+      done: tr('Выполнено! Ждёт вручения', 'Done! Waiting for the prize'),
+      paid: tr('Приз вручён ✓', 'Prize handed over ✓'),
+    }[st] || '';
+    let actions = '';
+    if (r.from === me && st === 'done') actions = `<button class="tm-btn" data-rw="paid" data-id="${esc(r.id)}">🎁 ${tr('Приз вручён', 'Prize handed over')}</button>`;
+    else if (r.from === me && st === 'active') actions = `<button class="tm-link tm-small" data-rw="cancel" data-id="${esc(r.id)}">${tr('Отменить', 'Cancel')}</button>`;
+    else if (r.from === me && (st === 'paid' || st === 'expired' || st === 'cancelled')) actions = `<button class="tm-link tm-small" data-rw="delete" data-id="${esc(r.id)}">${tr('Убрать', 'Remove')}</button>`;
+    return `<div class="tm-reward tm-rw-${st}">
+      <div class="tm-row tm-spread"><span class="tm-muted tm-small">${esc(head)}</span><span class="tm-chip">${esc(chip)}</span></div>
+      <p class="tm-prize">🎁 ${esc(prizeText(r))}</p>
+      <p class="tm-small">${esc(goalText(r))}</p>
+      <div class="tm-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${r.count}" aria-valuenow="${p}"><i style="width:${Math.round(p / r.count * 100)}%"></i></div>
+      <p class="tm-small tm-muted">${p} / ${r.count}</p>
+      ${actions}</div>`;
+  }
+
+  function drawRewards() {
+    const box = el && el.isConnected && el.querySelector('#tmRewards');
+    if (!box) return;
+    if (!rewards || members === null) { box.innerHTML = ''; return; }
+    const me = meUid(), t = today();
+    const visible = rewards.filter(r => {
+      const st = stateOf(r);
+      if (st === 'cancelled') return false;
+      if (st === 'expired') return addDays(r.until, 3) >= t;
+      if (st === 'paid') return !r.paidAt || Date.now() - r.paidAt < 7 * 864e5;
+      return true;
+    });
+    const got = rewards.filter(r => r.to === me && r.status === 'paid');
+    const sum = got.reduce((a, r) => a + (r.amount || 0), 0);
+    const total = got.length ? `<p class="tm-small">🏆 ${tr(`Получено призов: ${got.length}`, `Prizes won: ${got.length}`)}${sum ? ` · ${sum} ${tr('сомони', 'somoni')}` : ''}</p>` : '';
+    box.innerHTML = `<div class="tm-card"><h2>🎁 ${tr('Призы', 'Prizes')}</h2>
+      ${visible.length ? visible.map(rewardCard).join('') : `<p class="tm-muted">${tr('Пообещай приз за тренировки: деньги, ужин, поездку — что угодно. Приложение само посчитает, когда задание выполнено.', 'Promise a prize for workouts: money, dinner, a trip — anything. The app checks by itself when the task is done.')}</p>`}
+      ${total}</div>`;
+    for (const b of box.querySelectorAll('[data-rw]')) b.onclick = async () => {
+      const id = b.dataset.id, act = b.dataset.rw;
+      if (act === 'cancel' && !confirm(tr('Отменить этот приз?', 'Cancel this prize?'))) return;
+      b.disabled = true;
+      try {
+        if (act === 'paid') { await S.setRewardStatus(id, 'paid'); toast(tr('Отлично! Партнёр получит уведомление ❤️', 'Great! Your partner will be notified ❤️')); }
+        else if (act === 'cancel') await S.setRewardStatus(id, 'cancelled');
+        else await S.deleteReward(id);
+      } catch (e) { console.warn(e); toast(tr('Не получилось. Проверь интернет.', "Didn't work. Check the internet.")); b.disabled = false; }
+    };
+  }
+
+  // form: who, goal, prize
+  const RF = { to: null, goal: 'week', count: 3, days: 7, amount: '', text: '' };
+  function goalRange() {
+    const t = today();
+    if (RF.goal === 'today') return { count: 1, start: t, until: t };
+    if (RF.goal === 'week') { const d = new Date(); const toSun = (7 - d.getDay()) % 7 || 7; return { count: Math.max(1, Math.min(RF.count, toSun + 1)), start: t, until: addDays(t, toSun) }; }
+    const days = Math.max(1, Math.min(30, Number(RF.days) || 7));
+    return { count: Math.max(1, Math.min(days, Number(RF.count) || 1)), start: t, until: addDays(t, days - 1) };
+  }
+  function drawRewardForm() {
+    const box = el && el.isConnected && el.querySelector('#tmRewardForm');
+    if (!box) return;
+    const os = others();
+    if (!os.length) { box.innerHTML = ''; return; }
+    if (!RF.to || !os.some(o => o.uid === RF.to)) RF.to = os[0].uid;
+    const chip = (key, val, label) => `<button type="button" class="tm-pill" data-rf="${key}" data-v="${esc(val)}" aria-pressed="${String(RF[key]) === String(val)}">${esc(label)}</button>`;
+    const g = goalRange();
+    const amounts = [50, 100, 200, 500];
+    const ideas = HW.lang === 'en' ? ['🍽 Dinner out', '🎬 Cinema', '🌳 A trip to the park', '🎁 A gift', '💐 Flowers'] : ['🍽 Ужин в ресторане', '🎬 Кино', '🌳 Поездка в парк', '🎁 Подарок', '💐 Цветы'];
+    box.innerHTML = `<div class="tm-card"><h2>${tr('Пообещать приз', 'Promise a prize')}</h2>
+      ${os.length > 1 ? `<select class="tm-input" id="rfTo">${os.map(o => `<option value="${esc(o.uid)}"${o.uid === RF.to ? ' selected' : ''}>${esc(o.name || '—')}</option>`).join('')}</select>` : `<p class="tm-muted">${tr('Для', 'For')} <b>${esc(os[0].name || tr('партнёра', 'your partner'))}</b></p>`}
+      <span class="tm-label">${tr('Задание', 'Task')}</span>
+      <div class="tm-pills">${chip('goal', 'today', tr('Тренировка сегодня', 'Workout today'))}${chip('goal', 'week', tr('До воскресенья', 'By Sunday'))}${chip('goal', 'custom', tr('Своё', 'Custom'))}</div>
+      ${RF.goal === 'today' ? '' : `<div class="tm-row"><label class="tm-grow"><span class="tm-label">${tr('Тренировок', 'Workouts')}</span><input class="tm-input" id="rfCount" type="number" inputmode="numeric" min="1" max="30" value="${esc(RF.count)}"></label>
+        ${RF.goal === 'custom' ? `<label class="tm-grow"><span class="tm-label">${tr('За сколько дней', 'Within days')}</span><input class="tm-input" id="rfDays" type="number" inputmode="numeric" min="1" max="30" value="${esc(RF.days)}"></label>` : ''}</div>`}
+      <p class="tm-small tm-muted" id="rfGoalText">${esc(goalText(g))}</p>
+      <span class="tm-label">${tr('Приз', 'Prize')}</span>
+      <div class="tm-pills">${amounts.map(a => chip('amount', a, `${a} ${tr('сомони', 'somoni')}`)).join('')}</div>
+      <div class="tm-row"><input class="tm-input" id="rfAmount" type="number" inputmode="numeric" min="0" max="100000" placeholder="${tr('Сумма, сомони', 'Amount, somoni')}" value="${esc(RF.amount)}"></div>
+      <div class="tm-pills">${ideas.map(i => chip('text', i, i)).join('')}</div>
+      <input class="tm-input" id="rfText" maxlength="80" placeholder="${tr('Или своё: «отвезу на Искандеркуль»', 'Or your own: "a weekend trip"')}" value="${esc(RF.text)}">
+      <button class="tm-btn" id="rfGo">🎁 ${tr('Пообещать', 'Promise it')}</button></div>`;
+    const sync = () => {
+      const c = box.querySelector('#rfCount'), d = box.querySelector('#rfDays');
+      if (c) RF.count = c.value; if (d) RF.days = d.value;
+      RF.amount = box.querySelector('#rfAmount').value; RF.text = box.querySelector('#rfText').value;
+      const gt = box.querySelector('#rfGoalText'); if (gt) gt.textContent = goalText(goalRange());
+    };
+    for (const i of box.querySelectorAll('input')) i.oninput = sync;
+    const to = box.querySelector('#rfTo'); if (to) to.onchange = () => { RF.to = to.value; };
+    for (const b of box.querySelectorAll('[data-rf]')) b.onclick = () => {
+      sync();
+      const k = b.dataset.rf, v = b.dataset.v;
+      RF[k] = String(RF[k]) === v && k !== 'goal' ? '' : v; // tap again to clear a prize chip
+      if (k === 'goal' && v === 'week' && !(Number(RF.count) > 0)) RF.count = 3;
+      drawRewardForm();
+    };
+    box.querySelector('#rfGo').onclick = async () => {
+      sync();
+      const amount = Math.max(0, Math.min(100000, Math.round(Number(RF.amount) || 0)));
+      const text = RF.text.trim();
+      if (!amount && !text) return toast(tr('Выбери приз: сумму или что-то своё', 'Pick a prize: an amount or something else'));
+      const g = goalRange();
+      const btn = box.querySelector('#rfGo'); btn.disabled = true;
+      try {
+        await S.createReward({ to: RF.to, prize: text || '💰', amount, count: g.count, start: g.start, until: g.until });
+        Object.assign(RF, { amount: '', text: '' });
+        toast(tr('Приз обещан 🎁 Партнёр получит уведомление', 'Prize promised 🎁 Your partner will be notified'));
+        drawRewardForm();
+      } catch (e) { console.warn(e); toast(tr('Не получилось. Проверь интернет.', "Didn't work. Check the internet.")); btn.disabled = false; }
+    };
   }
 
   async function nudge(to, kind) {

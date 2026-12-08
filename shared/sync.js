@@ -160,3 +160,34 @@ export async function enablePush(vapidKey) {
   return { ok: true };
 }
 export const pushEnabled = () => !!local().pushToken && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+
+// ---------- rewards: "do N workouts by <date> → prize" ----------
+// teams/{teamId}/rewards/{id} { from, to, prize, amount?, count, start, until (YYYY-MM-DD),
+//   status: 'active' → 'done' (set by the person doing the workouts) → 'paid' (set by the giver) | 'cancelled' }
+export function watchRewards(cb, onError) {
+  if (!teamId) return () => {};
+  return F.onSnapshot(F.collection(db, 'teams', teamId, 'rewards'), snap => {
+    cb(snap.docs.map(d => {
+      const x = d.data({ serverTimestamps: 'estimate' });
+      const ms = v => (v && v.toMillis ? v.toMillis() : null);
+      return { id: d.id, ...x, createdAt: ms(x.createdAt), doneAt: ms(x.doneAt), paidAt: ms(x.paidAt) };
+    }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+  }, onError);
+}
+
+export async function createReward({ to, prize, amount, count, start, until }) {
+  const data = { from: uid, to, prize: String(prize).slice(0, 80), count, start, until, status: 'active', createdAt: F.serverTimestamp() };
+  if (amount > 0) data.amount = amount;
+  await F.setDoc(F.doc(F.collection(db, 'teams', teamId, 'rewards')), data);
+}
+
+export async function setRewardStatus(id, status) {
+  const patch = { status };
+  if (status === 'done') patch.doneAt = F.serverTimestamp();
+  if (status === 'paid') patch.paidAt = F.serverTimestamp();
+  await F.updateDoc(F.doc(db, 'teams', teamId, 'rewards', id), patch);
+}
+
+export async function deleteReward(id) {
+  await F.deleteDoc(F.doc(db, 'teams', teamId, 'rewards', id));
+}
