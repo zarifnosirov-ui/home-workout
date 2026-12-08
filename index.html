@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,17 +12,95 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Workout">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="styles.css">
+  <script src="shared/profile.js"></script>
+  <script>
+    // Already set up: go straight to the chosen program.
+    if (HW.profile && HW.profile.setupDone) HW.goToProgram();
+  </script>
+  <link rel="stylesheet" href="shared/hub.css">
 </head>
 <body>
   <main id="app" aria-live="polite"></main>
-  <nav id="tabs" hidden>
-    <button data-tab="home"><span>●</span>Today</button>
-    <button data-tab="kegel"><span>◎</span>Kegel</button>
-    <button data-tab="progress"><span>▲</span>Progress</button>
-    <button data-tab="settings"><span>≡</span>Settings</button>
-  </nav>
-  <script src="program.js"></script>
-  <script src="app.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    const $app = document.getElementById('app');
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const hadWorkoutData = (() => { try { return localStorage.getItem('hw_data') != null; } catch { return false; } })();
+    // answers so far; people who already used the workout app start with their old setup
+    const A = Object.assign(hadWorkoutData ? { gender: 'm', program: 'calisthenics', kegel: true } : {}, HW.profile || {});
+    let step = 0;
+
+    const opt = (key, val, title, sub) => `<button type="button" class="opt" data-k="${key}" data-v="${val}" aria-pressed="${String(A[key]) === String(val)}"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</button>`;
+
+    function steps() {
+      const s = ['lang', 'name', 'gender'];
+      if (A.gender === 'f') s.push('program');
+      if ((A.program || 'calisthenics') === 'calisthenics') s.push('kegel');
+      return s;
+    }
+
+    function render() {
+      const tr = HW.tr;
+      const list = steps();
+      const k = list[step];
+      let body = '', ready = A[k] !== undefined && A[k] !== '';
+      if (k === 'lang') {
+        body = `<h1>Home Workout</h1>
+          <p class="muted">Тренировки дома для двоих: каждый выбирает свою программу, а прогресс видно друг другу.<br>Home workouts for two: each picks a program and you see each other's progress.</p>
+          <div class="opts">${opt('lang', 'ru', 'Русский', '')}${opt('lang', 'en', 'English', '')}</div>`;
+      } else if (k === 'name') {
+        body = `<h1>${tr('Как тебя зовут?', "What's your name?")}</h1>
+          <p class="muted">${tr('Так тебя будет видеть партнёр.', 'This is how your partner will see you.')}</p>
+          <input id="name" class="input" maxlength="30" autocomplete="given-name" value="${esc(A.name || '')}" placeholder="${tr('Имя', 'Name')}">`;
+        ready = !!(A.name || '').trim();
+      } else if (k === 'gender') {
+        body = `<h1>${tr('Кто тренируется?', 'Who is training?')}</h1>
+          <p class="muted">${tr('От этого зависят программы, которые мы предложим.', 'This decides which programs we suggest.')}</p>
+          <div class="opts">${opt('gender', 'm', tr('Мужчина', 'Man'), '')}${opt('gender', 'f', tr('Женщина', 'Woman'), '')}</div>`;
+      } else if (k === 'program') {
+        body = `<h1>${tr('Какая программа?', 'Which program?')}</h1>
+          <div class="opts">
+            ${opt('program', 'postpartum', tr('Восстановление после родов', 'Postpartum recovery'), tr('Осанка, живот и диастаз, тазовое дно, тонус. По фазам восстановления, 10–30 минут в день.', 'Posture, belly and diastasis, pelvic floor, tone. Follows recovery phases, 10–30 min a day.'))}
+            ${opt('program', 'calisthenics', tr('Калистеника', 'Calisthenics'), tr('Сила и мышцы с собственным весом. Через день, 30–40 минут, автоматическое усложнение.', 'Bodyweight strength and muscle. Every other day, 30–40 min, gets harder automatically.'))}
+          </div>`;
+      } else if (k === 'kegel') {
+        const f = A.gender === 'f';
+        body = `<h1>${tr('Калистеника', 'Calisthenics')}</h1>
+          <p class="muted">${tr('Добавить ежедневные упражнения Кегеля?', 'Add daily Kegel exercises?')}</p>
+          <div class="opts">
+            ${opt('kegel', 'true', tr('С Кегелем', 'With Kegel'), f ? tr('+6 минут в день: тазовое дно, контроль мочевого пузыря, интимное здоровье.', '+6 min a day: pelvic floor, bladder control, intimate health.') : tr('+6 минут в день: тазовое дно, контроль, мужское здоровье.', '+6 min a day: pelvic floor, control, sexual health.'))}
+            ${opt('kegel', 'false', tr('Только калистеника', 'Calisthenics only'), tr('Кегель можно включить позже в настройках.', 'You can turn Kegel on later in Settings.'))}
+          </div>`;
+      }
+      const last = step === list.length - 1;
+      $app.innerHTML = `<div class="wrap">
+        <div class="progress" aria-hidden="true"><i style="width:${Math.round((step + 1) / list.length * 100)}%"></i></div>
+        ${body}
+        <div class="row">${step ? `<button class="btn ghost" id="back">${HW.tr('Назад', 'Back')}</button>` : ''}
+        <button class="btn" id="next"${ready ? '' : ' disabled'}>${last ? HW.tr('Начать', 'Start') : HW.tr('Дальше', 'Next')}</button></div>
+      </div>`;
+
+      for (const b of $app.querySelectorAll('[data-k]')) b.onclick = () => {
+        let v = b.dataset.v; if (b.dataset.k === 'kegel') v = v === 'true';
+        A[b.dataset.k] = v;
+        if (b.dataset.k === 'lang') HW.save({ lang: v });
+        if (b.dataset.k === 'gender' && v === 'm') A.program = 'calisthenics';
+        render();
+      };
+      const n = document.getElementById('name');
+      if (n) { n.oninput = () => { A.name = n.value; document.getElementById('next').disabled = !n.value.trim(); }; n.focus(); }
+      const back = document.getElementById('back'); if (back) back.onclick = () => { step--; render(); };
+      document.getElementById('next').onclick = () => {
+        if (!last) { step++; render(); return; }
+        const program = A.program || 'calisthenics';
+        HW.save({ lang: A.lang, name: (A.name || '').trim(), gender: A.gender, program, kegel: program === 'calisthenics' ? A.kegel !== false : false, setupDone: true });
+        HW.goToProgram();
+      };
+    }
+    render();
+    if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+  })();
+  </script>
 </body>
 </html>
