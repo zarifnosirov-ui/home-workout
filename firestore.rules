@@ -1,0 +1,108 @@
+rules_version = '2';
+// Who can read and write what. Deploy with: firebase deploy --only firestore
+// Layout is described at the top of shared/sync.js.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function teamDoc(teamId) { return get(/databases/$(database)/documents/teams/$(teamId)); }
+    function isMember(teamId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/teams/$(teamId))
+        && me() in teamDoc(teamId).data.members;
+    }
+
+    // Private to each person: which pair they are in, and their push tokens.
+    match /users/{uid} {
+      allow read: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['teamId', 'tokens'])
+        && (!('tokens' in request.resource.data)
+            || (request.resource.data.tokens is list && request.resource.data.tokens.size() <= 20));
+    }
+
+    // Pairing codes. Can be read one at a time (if you know the code), never listed.
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['teamId', 'createdBy', 'createdAt'])
+        && request.resource.data.createdBy == me()
+        && getAfter(/databases/$(database)/documents/teams/$(request.resource.data.teamId)).data.code == code
+        && me() in getAfter(/databases/$(database)/documents/teams/$(request.resource.data.teamId)).data.members;
+    }
+
+    match /teams/{teamId} {
+      allow get: if signedIn() && me() in resource.data.members;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['members', 'code', 'createdAt'])
+        && request.resource.data.members == [me()]
+        && request.resource.data.code is string && request.resource.data.code.size() == 6;
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+        && request.resource.data.members.size() <= 6
+        && (
+          // a member removes people (leaving, or an old phone that no longer exists)
+          (me() in resource.data.members
+            && request.resource.data.members.toSet().difference(resource.data.members.toSet()).size() == 0)
+          // someone who knows the code joins: they can only add themselves
+          || (!(me() in resource.data.members)
+            && request.resource.data.members.toSet() == resource.data.members.toSet().union([me()].toSet()))
+        );
+
+      // Progress summaries: everyone in the pair can read; each person writes only their own.
+      match /members/{uid} {
+        allow read: if isMember(teamId);
+        allow create, update: if isMember(teamId) && me() == uid && request.resource.data.size() <= 40;
+        allow delete: if isMember(teamId) || (signedIn() && me() == uid);
+      }
+
+      // Prizes: "do N workouts by <date> and you get <prize>".
+      match /rewards/{id} {
+        allow read: if isMember(teamId);
+        allow create: if isMember(teamId)
+          && request.resource.data.keys().hasOnly(['from', 'to', 'prize', 'amount', 'count', 'start', 'until', 'status', 'createdAt'])
+          && request.resource.data.from == me()
+          && request.resource.data.to != me()
+          && request.resource.data.to in teamDoc(teamId).data.members
+          && request.resource.data.prize is string && request.resource.data.prize.size() > 0 && request.resource.data.prize.size() <= 80
+          && (!('amount' in request.resource.data)
+              || (request.resource.data.amount is number && request.resource.data.amount > 0 && request.resource.data.amount <= 100000))
+          && request.resource.data.count is int && request.resource.data.count >= 1 && request.resource.data.count <= 31
+          && request.resource.data.start is string && request.resource.data.start.size() == 10
+          && request.resource.data.until is string && request.resource.data.until.size() == 10
+          && request.resource.data.until >= request.resource.data.start
+          && request.resource.data.status == 'active'
+          && request.resource.data.createdAt == request.time;
+        allow update: if isMember(teamId) && (
+          // the person doing the workouts marks the task as done
+          (resource.data.to == me() && resource.data.status == 'active' && request.resource.data.status == 'done'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt']))
+          // the giver hands over the prize
+          || (resource.data.from == me() && resource.data.status == 'done' && request.resource.data.status == 'paid'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'paidAt']))
+          // the giver takes back an offer that is not done yet
+          || (resource.data.from == me() && resource.data.status == 'active' && request.resource.data.status == 'cancelled'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
+        );
+        allow delete: if isMember(teamId) && resource.data.from == me() && resource.data.status != 'done';
+      }
+
+      // Nudges and cheers between partners.
+      match /nudges/{id} {
+        allow read: if isMember(teamId) && (resource.data.to == me() || resource.data.from == me());
+        allow create: if isMember(teamId)
+          && request.resource.data.keys().hasOnly(['from', 'to', 'kind', 'text', 'at', 'seen'])
+          && request.resource.data.from == me()
+          && request.resource.data.to != me()
+          && request.resource.data.to in teamDoc(teamId).data.members
+          && request.resource.data.kind in ['nudge', 'cheer']
+          && request.resource.data.seen == false
+          && request.resource.data.at == request.time
+          && (!('text' in request.resource.data)
+              || (request.resource.data.text is string && request.resource.data.text.size() <= 140));
+        allow update: if isMember(teamId) && resource.data.to == me()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);
+      }
+    }
+  }
+}

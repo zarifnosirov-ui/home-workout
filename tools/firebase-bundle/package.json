@@ -1,0 +1,12 @@
+{
+  "name": "firebase-bundle",
+  "private": true,
+  "description": "Builds shared/vendor/firebase.js (one file, works offline). Run: npm install && npm run build",
+  "scripts": {
+    "build": "esbuild entry.js --bundle --format=esm --minify --target=es2020 --legal-comments=none --outfile=../../shared/vendor/firebase.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "firebase": "12.19.0"
+  }
+}
