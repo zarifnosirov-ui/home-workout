@@ -22,13 +22,22 @@
   let getSummary = null, el = null, pubTimer = null, busy = false;
 
   // ---------- connection ----------
+  // A clear reason instead of "check the internet" for every failure.
+  function errText(e) {
+    const c = String((e && e.code) || '');
+    if (c.endsWith('permission-denied')) return tr('База Firebase закрыта: не загружены правила Firestore. Открой в Firebase «Firestore → Rules», вставь текст из firestore.rules и нажми Publish.', 'The Firebase database is locked: Firestore rules are not deployed. In Firebase open "Firestore → Rules", paste firestore.rules and press Publish.');
+    if (c.includes('operation-not-allowed') || c.includes('admin-restricted')) return tr('В Firebase не включён анонимный вход: Authentication → Sign-in method → Anonymous.', 'Anonymous sign-in is off in Firebase: Authentication → Sign-in method → Anonymous.');
+    if (c.includes('unauthorized-domain')) return tr('Этот сайт не разрешён в Firebase: Authentication → Settings → Authorized domains.', 'This site is not allowed in Firebase: Authentication → Settings → Authorized domains.');
+    if (!navigator.onLine || c === 'unavailable' || c.includes('network-request-failed')) return tr('Нет интернета. Проверь подключение и попробуй ещё раз.', 'No internet. Check the connection and try again.');
+    return tr('Не получилось', "Didn't work") + (c ? ` (${c})` : '') + '.';
+  }
   function start() {
     if (!configured) return Promise.resolve(null);
     if (!starting) {
       err = null;
       starting = import(HW.ROOT + 'shared/sync.js').then(async m => {
         const cfg = EMU ? { apiKey: 'demo-key', projectId: 'demo-hw', appId: 'demo-app' } : CFG;
-        await m.start(cfg, { emulator: EMU });
+        await m.start(cfg, { emulator: EMU, appName: HW.profile && HW.profile.fbApp });
         S = m;
         subscribe();
         publishNow();
@@ -83,7 +92,7 @@
     const t = document.createElement('div');
     t.className = 'tm-toast'; t.textContent = msg; t.setAttribute('role', 'status');
     document.body.appendChild(t);
-    setTimeout(() => t.remove(), 2600);
+    setTimeout(() => t.remove(), Math.min(9000, 2200 + msg.length * 45));
   }
   const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -133,8 +142,8 @@
       html += `<div class="tm-card"><h2>${tr('Синхронизация ещё не настроена', 'Sync is not set up yet')}</h2>
         <p class="tm-muted">${tr('Чтобы видеть прогресс партнёра, нужно один раз подключить бесплатный проект Firebase (инструкция в файле SETUP.md). Пока всё работает только на этом телефоне.', 'To see your partner\'s progress, connect a free Firebase project once (see SETUP.md). Until then everything works on this phone only.')}</p></div>`;
     } else if (err) {
-      html += `<div class="tm-card"><h2>${tr('Нет связи', 'No connection')}</h2>
-        <p class="tm-muted">${tr('Не получилось подключиться. Проверь интернет и попробуй ещё раз.', 'Could not connect. Check the internet and try again.')}</p>
+      html += `<div class="tm-card"><h2>${tr('Не удалось подключиться', "Couldn't connect")}</h2>
+        <p class="tm-muted">${esc(errText(err))}</p>
         <button class="tm-btn" data-act="retry">${tr('Повторить', 'Try again')}</button></div>`;
     } else if (!S) {
       html += `<div class="tm-card tm-muted">${tr('Подключаюсь…', 'Connecting…')}</div>`;
@@ -343,7 +352,7 @@
         if (act === 'paid') { await S.setRewardStatus(id, 'paid'); toast(tr('Отлично! Партнёр получит уведомление ❤️', 'Great! Your partner will be notified ❤️')); }
         else if (act === 'cancel') await S.setRewardStatus(id, 'cancelled');
         else await S.deleteReward(id);
-      } catch (e) { console.warn(e); toast(tr('Не получилось. Проверь интернет.', "Didn't work. Check the internet.")); b.disabled = false; }
+      } catch (e) { console.warn(e); toast(errText(e)); b.disabled = false; }
     };
   }
 
@@ -406,7 +415,7 @@
         Object.assign(RF, { amount: '', text: '' });
         toast(tr('Приз обещан 🎁 Партнёр получит уведомление', 'Prize promised 🎁 Your partner will be notified'));
         drawRewardForm();
-      } catch (e) { console.warn(e); toast(tr('Не получилось. Проверь интернет.', "Didn't work. Check the internet.")); btn.disabled = false; }
+      } catch (e) { console.warn(e); toast(errText(e)); btn.disabled = false; }
     };
   }
 
@@ -421,7 +430,7 @@
       sent[k] = Date.now(); try { localStorage.setItem(key, JSON.stringify(sent)); } catch {}
       if (msg) msg.value = '';
       toast(kind === 'cheer' ? tr('Похвала отправлена 👏', 'Cheer sent 👏') : tr('Толчок отправлен 👊', 'Nudge sent 👊'));
-    } catch (e) { console.warn(e); toast(tr('Не отправилось. Проверь интернет.', "Didn't send. Check the internet.")); }
+    } catch (e) { console.warn(e); toast(errText(e)); }
   }
 
   async function share() {
@@ -445,14 +454,14 @@
     on('retry', () => { start(); draw(); });
     on('create', async () => {
       if (!saveNameFromInput()) return;
-      try { await S.createTeam(); subscribe(); publishNow(); draw(); } catch (e) { console.warn(e); toast(tr('Не получилось. Проверь интернет.', "Didn't work. Check the internet.")); }
+      try { await S.createTeam(); subscribe(); publishNow(); draw(); } catch (e) { console.warn(e); toast(errText(e)); }
     });
     on('join', async () => {
       if (!saveNameFromInput()) return;
       const code = el.querySelector('#tmCode').value;
       if (!code.trim()) return toast(tr('Введи код партнёра', "Enter your partner's code"));
       try { await S.joinTeam(code); subscribe(); publishNow(); draw(); toast(tr('Готово! Вы в паре 🤝', "Done! You're paired 🤝")); }
-      catch (e) { console.warn(e); toast(e.code === 'bad-code' ? tr('Такого кода нет. Проверь буквы.', 'No such code. Check the letters.') : tr('Не получилось. Проверь интернет.', "Didn't work. Check the internet.")); }
+      catch (e) { console.warn(e); toast(e.code === 'bad-code' ? tr('Такого кода нет. Проверь буквы.', 'No such code. Check the letters.') : errText(e)); }
     });
     on('share', share);
     on('leave', async () => {
@@ -473,25 +482,42 @@
   }
 
   // ---------- profile section for Settings ----------
+  // ---------- profile block for Settings (both programs) ----------
+  const progLabel = p => HW.programName(p.program) + (p.program === 'calisthenics' && p.kegel ? ' + ' + tr('Кегель', 'Kegel') : '');
+  const avatar = p => `<span class="tm-avatar" aria-hidden="true">${esc((p.name || '?').trim().charAt(0).toUpperCase() || '?')}</span>`;
   function profileHTML() {
     const p = HW.profile || {};
     const prog = p.program || 'calisthenics';
-    return `<div class="tm"><div class="tm-card">
-      <h2>${tr('Профиль', 'Profile')}</h2>
-      <label class="tm-label" for="pfName">${tr('Имя', 'Name')}</label>
-      <input class="tm-input" id="pfName" maxlength="30" value="${esc(p.name || '')}">
-      <span class="tm-label">${tr('Язык', 'Language')}</span>
-      <div class="tm-seg" role="group">${['ru', 'en'].map(l => `<button type="button" data-pf-lang="${l}" aria-pressed="${HW.lang === l}">${l === 'ru' ? 'Русский' : 'English'}</button>`).join('')}</div>
-      <label class="tm-label" for="pfProg">${tr('Программа', 'Program')}</label>
-      <select class="tm-input" id="pfProg">${Object.keys(HW.PROGRAMS).map(k => `<option value="${k}"${k === prog ? ' selected' : ''}>${esc(HW.programName(k))}</option>`).join('')}</select>
-      ${prog === 'calisthenics' ? `<label class="tm-check"><input type="checkbox" id="pfKegel"${p.kegel ? ' checked' : ''}> ${tr('Добавить упражнения Кегеля (каждый день)', 'Include Kegel exercises (daily)')}</label>` : ''}
-      <p class="tm-muted tm-small">${tr('Прогресс каждой программы сохраняется, даже если переключиться.', 'Progress in each program is kept when you switch.')}</p>
+    const others = HW.profiles ? HW.profiles.stashed() : [];
+    const seg = (attr, items, cur) => `<div class="tm-seg tm-seg-sm" role="group">${items.map(([v, l]) => `<button type="button" ${attr}="${v}" aria-pressed="${cur === v}">${l}</button>`).join('')}</div>`;
+    return `<div class="tm"><div class="tm-card tm-profile">
+      <div class="tm-row tm-spread">
+        <div class="tm-row">${avatar(p)}<div><b>${esc(p.name || tr('Без имени', 'No name'))}</b><div class="tm-muted tm-small">${esc(progLabel(p))}</div></div></div>
+        <button type="button" class="tm-btn tm-ghost tm-sm" id="pfSwitchBtn" aria-expanded="false">${tr('Сменить', 'Switch')}</button>
+      </div>
+      <div id="pfSwitch" class="tm-switchlist" hidden>
+        ${others.map(o => `<div class="tm-row tm-spread tm-person"><button type="button" class="tm-row tm-plain" data-pf-open="${esc(o.id)}">${avatar(o)}<span><b>${esc(o.name || tr('Без имени', 'No name'))}</b><span class="tm-muted tm-small" style="display:block">${esc(progLabel(o))}</span></span></button>
+          <button type="button" class="tm-link tm-small" data-pf-del="${esc(o.id)}" aria-label="${tr('Удалить профиль', 'Delete profile')}">${tr('Удалить', 'Delete')}</button></div>`).join('')}
+        <button type="button" class="tm-btn tm-ghost" id="pfAdd">＋ ${tr('Новый профиль', 'New profile')}</button>
+        <p class="tm-muted tm-small">${tr('Профили на этом телефоне хранятся отдельно: свои тренировки, своя пара.', 'Profiles on this phone are kept apart: own workouts, own pairing.')}</p>
+      </div>
+      <div class="set-list">
+        <label class="set-row"><span>${tr('Имя', 'Name')}</span><input class="tm-input" id="pfName" maxlength="30" value="${esc(p.name || '')}"></label>
+        <div class="set-row"><span>${tr('Язык', 'Language')}</span>${seg('data-pf-lang', [['ru', 'RU'], ['en', 'EN']], HW.lang)}</div>
+        <div class="set-row"><span>${tr('Тема', 'Theme')}</span>${seg('data-pf-theme', [['auto', tr('Авто', 'Auto')], ['light', '☀️'], ['dark', '🌙']], p.theme || 'auto')}</div>
+        <label class="set-row"><span>${tr('Программа', 'Program')}</span><select class="tm-input" id="pfProg">${Object.keys(HW.PROGRAMS).map(k => `<option value="${k}"${k === prog ? ' selected' : ''}>${esc(HW.programName(k))}</option>`).join('')}</select></label>
+        ${prog === 'calisthenics' ? `<label class="set-row"><span>${tr('Упражнения Кегеля', 'Kegel exercises')}</span><input type="checkbox" class="switch" id="pfKegel"${p.kegel ? ' checked' : ''}></label>` : ''}
+      </div>
     </div></div>`;
   }
   function bindProfile(root) {
     const n = root.querySelector('#pfName');
     if (n) n.onchange = () => { HW.save({ name: n.value.trim() }); HW.team.publish(); toast(tr('Сохранено', 'Saved')); };
     for (const b of root.querySelectorAll('[data-pf-lang]')) b.onclick = () => { HW.save({ lang: b.dataset.pfLang }); HW.team.publish(); setTimeout(() => location.reload(), 50); };
+    for (const b of root.querySelectorAll('[data-pf-theme]')) b.onclick = () => {
+      HW.save({ theme: b.dataset.pfTheme }); HW.applyTheme();
+      for (const x of root.querySelectorAll('[data-pf-theme]')) x.setAttribute('aria-pressed', String(x === b));
+    };
     const pr = root.querySelector('#pfProg');
     if (pr) pr.onchange = () => {
       const program = pr.value;
@@ -500,6 +526,15 @@
     };
     const k = root.querySelector('#pfKegel');
     if (k) k.onchange = () => { HW.save({ kegel: k.checked }); HW.team.publish(); setTimeout(() => location.reload(), 50); };
+    const sw = root.querySelector('#pfSwitchBtn'), list = root.querySelector('#pfSwitch');
+    if (sw) sw.onclick = () => { list.hidden = !list.hidden; sw.setAttribute('aria-expanded', String(!list.hidden)); };
+    for (const b of root.querySelectorAll('[data-pf-open]')) b.onclick = () => HW.profiles.switchTo(b.dataset.pfOpen);
+    for (const b of root.querySelectorAll('[data-pf-del]')) b.onclick = () => {
+      if (!confirm(tr('Удалить этот профиль и все его тренировки с телефона?', 'Delete this profile and all its workouts from this phone?'))) return;
+      HW.profiles.remove(b.dataset.pfDel); b.closest('.tm-person').remove();
+    };
+    const add = root.querySelector('#pfAdd');
+    if (add) add.onclick = () => HW.profiles.add();
   }
 
   HW.team = {

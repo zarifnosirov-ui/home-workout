@@ -71,3 +71,12 @@
 .tm-pill { font: inherit; font-size: .9rem; font-weight: 600; min-height: 38px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--tm-line); background: var(--tm-surface); color: var(--tm-fg); cursor: pointer; }
 .tm-pill[aria-pressed="true"] { background: var(--tm-soft); border-color: var(--tm-accent); color: var(--tm-accent); }
 .tm-grow { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+/* profile card */
+.tm-avatar { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 1.1rem; color: #fff; background: linear-gradient(135deg, var(--tm-accent), var(--accent-2, var(--tm-accent))); }
+.tm-btn.tm-sm { min-height: 36px; padding: 0 14px; font-size: .9rem; }
+.tm-seg-sm { padding: 3px; flex: none; }
+.tm-seg-sm button { min-height: 32px; padding: 0 12px; font-size: .9rem; flex: none; }
+.tm-switchlist { display: flex; flex-direction: column; gap: 10px; padding: 10px 0 4px; border-top: 1px solid var(--tm-line); }
+.tm-person { gap: 8px; }
+.tm-plain { font: inherit; background: none; border: 0; padding: 0; color: var(--tm-fg); text-align: left; cursor: pointer; gap: 10px; }
+.tm [hidden] { display: none !important; }

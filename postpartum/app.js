@@ -468,37 +468,29 @@ function viewLearnEN(){
 
 function viewSettings(){
   const p=S.profile;
-  const opt=(name,val,label,cur)=>`<button type="button" class="opt" data-set="${name}" data-val="${val}" aria-pressed="${String(cur)===String(val)}"><b>${label}</b></button>`;
+  const sel=(k,items,cur)=>`<select data-setsel="${k}">${items.map(([v,l])=>`<option value="${v}"${String(cur)===String(v)?" selected":""}>${l}</option>`).join("")}</select>`;
   return `
   <section class="stack"><h1>${tr("Настройки","Settings")}</h1></section>
   <div id="profileBox">${HWP.team.profileHTML()}</div>
-  <section class="card stack">
-    <h2>${tr("Время в день","Time per day")}</h2>
-    <div class="opts two">${[10,15,20,30].map(m=>opt("minutes",m,m+tr(" минут"," minutes"),p.minutes)).join("")}</div>
+  <section class="card set-list">
+    <label class="set-row"><span>${tr("Время в день","Time per day")}</span>${sel("minutes",[10,15,20,30].map(m=>[m,m+tr(" минут"," min")]),p.minutes)}</label>
+    <label class="set-row"><span>${tr("Дата родов","Birth date")}</span><input type="date" id="setBirth" value="${esc(p.birth||"")}" max="${today()}"></label>
+    <label class="set-row"><span>${tr("Роды","Delivery")}</span>${sel("delivery",[["natural",tr("Естественные","Vaginal")],["cs",tr("Кесарево","C-section")]],p.delivery)}</label>
+    <label class="set-row"><span>${tr("Диастаз","Diastasis")}</span>${sel("dr",[["no",tr("Нет","No")],["yes",tr("Есть","Yes")],["unsure",tr("Не знаю","Not sure")]],p.dr)}</label>
+    <label class="set-row"><span>${tr("Врач разрешил нагрузки","Cleared by a doctor")}</span><input type="checkbox" class="switch" id="setCleared"${p.cleared?" checked":""}></label>
   </section>
-  <section class="card stack">
-    <label class="f" for="setBirth">${tr("Дата родов","Birth date")}<input type="date" id="setBirth" value="${esc(p.birth||"")}" max="${today()}"></label>
-    <h3>${tr("Роды","Delivery")}</h3><div class="opts two">${opt("delivery","natural",tr("Естественные","Vaginal"),p.delivery)}${opt("delivery","cs",tr("Кесарево","C-section"),p.delivery)}</div>
-    <h3>${tr("Диастаз","Diastasis")}</h3><div class="opts two">${opt("dr","no",tr("Нет","No"),p.dr)}${opt("dr","yes",tr("Есть","Yes"),p.dr)}${opt("dr","unsure",tr("Не знаю","Not sure"),p.dr)}</div>
-    <h3>${tr("Врач разрешил нагрузки","Cleared by a doctor")}</h3><div class="opts two">${opt("cleared","true",tr("Да","Yes"),!!p.cleared)}${opt("cleared","false",tr("Пока нет","Not yet"),!!p.cleared)}</div>
-  </section>
-  <section class="card stack">
-    <h2>${tr("Фаза вручную","Set the phase manually")}</h2>
-    <p class="muted" style="font-size:14px">${tr("Обычно фаза считается сама. Меняйте только если реабилитолог посоветовал другое.","The phase is normally worked out automatically. Only change it if a physiotherapist advised otherwise.")}</p>
+  <details class="card">
+    <summary>${tr("Фаза вручную","Set the phase manually")}</summary>
+    <p class="muted" style="font-size:14px;margin-bottom:10px">${tr("Обычно фаза считается сама. Меняйте только если реабилитолог посоветовал другое.","The phase is normally worked out automatically. Only change it if a physiotherapist advised otherwise.")}</p>
     <select id="setPhase" aria-label="${tr("Фаза","Phase")}"><option value="auto">${tr("Автоматически","Automatic")}</option>${PHASES.map(x=>`<option value="${x.n}"${p.phaseOverride===x.n?" selected":""}>${x.short}: ${x.name}</option>`).join("")}</select>
-  </section>
-  <section class="card stack">
-    <h2>${tr("Тема","Theme")}</h2>
-    <div class="seg" role="group" aria-label="${tr("Тема","Theme")}">${["auto","light","dark"].map(t=>`<button type="button" data-theme-set="${t}" aria-pressed="${(p.theme||"auto")===t}">${(EN?{auto:"System",light:"Light",dark:"Dark"}:{auto:"Как в системе",light:"Светлая",dark:"Тёмная"})[t]}</button>`).join("")}</div>
-  </section>
-  <section class="card stack">
-    <h2>${tr("Данные","Data")}</h2>
-    <p class="muted" style="font-size:14px">${tr("Тренировки и замеры хранятся на этом телефоне. Если ты в паре (вкладка «Вместе»), партнёру видна только сводка: в какие дни были тренировки и серии. Замеры не отправляются.","Workouts and measurements are stored on this phone. If you're paired (Together tab), your partner only sees a summary: which days you trained and your streaks. Measurements are never sent.")}</p>
-    <button class="btn ghost" id="bakBtn">${tr("Сохранить резервную копию","Save a backup")}</button>
-    <button class="btn ghost" id="impBtn">${tr("Восстановить из копии…","Restore from a backup…")}</button>
+  </details>
+  <section class="card set-list">
+    <div class="set-row"><span>${tr("Резервная копия","Backup")}</span><button class="btn" id="bakBtn">${tr("Сохранить","Save")}</button></div>
+    <div class="set-row"><span>${tr("Восстановить из копии","Restore from a backup")}</span><button class="btn ghost" id="impBtn">${tr("Выбрать файл","Choose file")}</button></div>
     <input type="file" id="impFile" accept="application/json,.json" hidden>
-    <button class="btn ghost" id="resetBtn">${tr("Пройти анкету заново","Redo the questionnaire")}</button>
-    <div id="resetConfirm" hidden class="stack"><p>${tr("Тренировки и замеры сохранятся, сбросится только анкета.","Workouts and measurements are kept; only the questionnaire is reset.")}</p><div class="row"><button class="btn small" id="resetYes">${tr("Да, пройти заново","Yes, redo it")}</button><button class="btn ghost small" id="resetNo">${tr("Отмена","Cancel")}</button></div></div>
+    <div class="set-row"><span>${tr("Пройти анкету заново","Redo the questionnaire")}<small>${tr("Тренировки и замеры сохранятся","Workouts and measurements are kept")}</small></span><button class="btn ghost" id="resetBtn">${tr("Заново","Redo")}</button></div>
+    <div id="resetConfirm" hidden class="row" style="padding:8px 0"><button class="btn small" id="resetYes">${tr("Да, пройти заново","Yes, redo it")}</button><button class="btn ghost small" id="resetNo">${tr("Отмена","Cancel")}</button></div>
+    <p class="muted" style="font-size:13px;margin-top:8px">${tr("Данные хранятся на телефоне. Партнёр видит только сводку, замеры — никогда.","Data lives on this phone. Your partner only sees a summary, never your measurements.")}</p>
   </section>
   <button class="btn block" id="backBtn">${tr("Готово","Done")}</button>`;
 }
@@ -517,7 +509,8 @@ function bindView(){
     S.profile[k]=v; save(); render();});
   const sbirth=$("#setBirth"); if(sbirth) sbirth.onchange=()=>{S.profile.birth=sbirth.value;save();render()};
   const sp=$("#setPhase"); if(sp) sp.onchange=()=>{if(sp.value==="auto")delete S.profile.phaseOverride;else S.profile.phaseOverride=+sp.value;save();render()};
-  app.querySelectorAll("[data-theme-set]").forEach(b=>b.onclick=()=>{S.profile.theme=b.dataset.themeSet;applyTheme();save();render()});
+  app.querySelectorAll("[data-setsel]").forEach(el=>el.onchange=()=>{const k=el.dataset.setsel;S.profile[k]=k==="minutes"?+el.value:el.value;save();render()});
+  const scl=$("#setCleared"); if(scl) scl.onchange=()=>{S.profile.cleared=scl.checked;save();render()};
   const rb=$("#resetBtn"); if(rb){rb.onclick=()=>{$("#resetConfirm").hidden=false;rb.hidden=true};
     $("#resetYes").onclick=()=>{const keep=S.profile.minutes;S.profile=null;S._ob={minutes:keep};save();render()};
     $("#resetNo").onclick=()=>{$("#resetConfirm").hidden=true;rb.hidden=false}}
@@ -543,7 +536,8 @@ function restore(file){
 {const lbl={today:tr("Сегодня","Today"),plan:tr("Программа","Program"),progress:tr("Прогресс","Progress"),learn:tr("Знания","Learn"),together:HWP.team.label()};
  tabs.querySelectorAll(".tab").forEach(b=>{b.lastChild.textContent=lbl[b.dataset.tab]})}
 tabs.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;save();render();window.scrollTo(0,0)});
-function applyTheme(){const t=S.profile&&S.profile.theme;if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);else document.documentElement.removeAttribute("data-theme")}
+// theme lives in the shared profile now (Settings → profile); move an old choice over once
+function applyTheme(){const t=S.profile&&S.profile.theme;if(t&&t!=="auto"&&!HWP.profile.theme)HWP.save({theme:t});HWP.applyTheme()}
 
 /* ---------- onboarding ---------- */
 // The start screen already asked language and name, so go straight to the questions.
