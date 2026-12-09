@@ -14,9 +14,11 @@
   const pushConfigured = !!(CFG.vapidKey && !EMU);
   const localTeam = () => { try { return JSON.parse(localStorage.getItem('hw_team')) || {}; } catch { return {}; } };
 
-  let S = null, starting = null, err = null;
+  let S = null, starting = null, err = null, lastErr = null;
   let members = null, inbox = [], rewards = null;
-  let unsubM = null, unsubI = null, unsubR = null;
+  let team = null;             // uids in my pair right now (null = not loaded yet)
+  let unsubM = null, unsubI = null, unsubR = null, unsubT = null;
+  const paired = () => !!(team && S && team.some(u => u !== S.state().uid));
   const notes = [];            // one-off banners: new prize, task done, prize handed over
   const marking = new Set();   // rewards we are already marking as done
   let getSummary = null, el = null, pubTimer = null, busy = false;
@@ -49,15 +51,25 @@
   }
 
   function subscribe() {
-    if (unsubM) unsubM(); if (unsubI) unsubI(); if (unsubR) unsubR();
-    members = null; inbox = []; rewards = null;
+    if (unsubM) unsubM(); if (unsubI) unsubI(); if (unsubR) unsubR(); if (unsubT) unsubT();
+    members = null; inbox = []; rewards = null; team = null;
     if (!S || !S.state().teamId) return;
+    unsubT = S.watchTeam(list => {
+      if (list === null) { subscribe(); draw(); return; } // I was removed from the pair
+      const was = paired();
+      team = list;
+      if (members) members = members.filter(m => m.me || list.includes(m.uid));
+      if (paired() !== was || !el || !el.querySelector('.tm-state-' + (paired() ? 'paired' : 'waiting'))) {
+        if (paired() && !was && members !== null) toast(tr('🤝 Партнёр подключился!', '🤝 Your partner joined!'));
+        draw();
+      }
+    }, e => { console.warn(e); lastErr = e; });
     unsubM = S.watchMembers(list => {
       const before = (members || []).filter(m => !m.me).map(m => m.uid).join();
-      members = list;
+      members = team ? list.filter(m => m.me || team.includes(m.uid)) : list;
       drawMembers(); checkRewards(); drawRewards(); showBanner();
       if (list.filter(m => !m.me).map(m => m.uid).join() !== before) drawRewardForm(); // partner joined/left
-    }, e => console.warn(e));
+    }, e => { console.warn(e); lastErr = e; });
     unsubI = S.watchInbox(list => { inbox = list; showBanner(); }, e => console.warn(e));
     unsubR = S.watchRewards(list => { rewards = list; checkRewards(); drawRewards(); drawRewardForm(); }, e => console.warn(e));
   }
@@ -89,6 +101,7 @@
     return tr(`${d} ${HW.plural(d, 'день', 'дня', 'дней')} назад`, `${d} days ago`);
   }
   function toast(msg) {
+    for (const x of document.querySelectorAll('.tm-toast')) x.remove(); // a new message replaces the old one
     const t = document.createElement('div');
     t.className = 'tm-toast'; t.textContent = msg; t.setAttribute('role', 'status');
     document.body.appendChild(t);
@@ -132,50 +145,99 @@
   }
 
   // ---------- Together tab ----------
+  // Three clear states: not in a pair → waiting for the partner → paired.
   function draw() {
     if (!el || !el.isConnected) return;
     const p = HW.profile || {};
-    let html = `<div class="tm"><section class="tm-head"><h1>${tr('Вместе', 'Together')}</h1>
-      <p class="tm-muted">${tr('Следите за прогрессом друг друга и подбадривайте, чтобы никто не пропускал тренировки.', "See each other's progress and give a push so nobody skips a workout.")}</p></section>`;
+    let html = `<div class="tm"><section class="tm-head"><h1>${tr('Вместе', 'Together')}</h1></section>`;
+    const nameField = p.name ? '' : `<label class="tm-label" for="tmName">${tr('Твоё имя (так тебя увидит партнёр)', 'Your name (your partner sees it)')}</label>
+        <input class="tm-input" id="tmName" maxlength="30" autocomplete="given-name" placeholder="${tr('Имя', 'Name')}">`;
+    const joinBox = (title, hint) => `<div class="tm-card"><h2>${title}</h2>${hint ? `<p class="tm-muted">${hint}</p>` : ''}
+        <div class="tm-row"><input class="tm-input tm-code" id="tmCode" maxlength="7" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC234">
+        <button class="tm-btn" data-act="join">${tr('Подключиться', 'Join')}</button></div></div>`;
+    let state = 'off';
 
     if (!configured) {
       html += `<div class="tm-card"><h2>${tr('Синхронизация ещё не настроена', 'Sync is not set up yet')}</h2>
         <p class="tm-muted">${tr('Чтобы видеть прогресс партнёра, нужно один раз подключить бесплатный проект Firebase (инструкция в файле SETUP.md). Пока всё работает только на этом телефоне.', 'To see your partner\'s progress, connect a free Firebase project once (see SETUP.md). Until then everything works on this phone only.')}</p></div>`;
     } else if (err) {
+      state = 'error';
       html += `<div class="tm-card"><h2>${tr('Не удалось подключиться', "Couldn't connect")}</h2>
         <p class="tm-muted">${esc(errText(err))}</p>
         <button class="tm-btn" data-act="retry">${tr('Повторить', 'Try again')}</button></div>`;
-    } else if (!S) {
+    } else if (!S || (S.state().teamId && team === null)) {
+      state = 'loading';
       html += `<div class="tm-card tm-muted">${tr('Подключаюсь…', 'Connecting…')}</div>`;
     } else if (!S.state().teamId) {
-      html += `<div class="tm-card"><h2>${tr('Как тебя зовут?', "What's your name?")}</h2>
-        <p class="tm-muted">${tr('Так тебя увидит партнёр.', 'This is how your partner will see you.')}</p>
-        <input class="tm-input" id="tmName" maxlength="30" autocomplete="given-name" value="${esc(p.name || '')}" placeholder="${tr('Имя', 'Name')}"></div>
-        <div class="tm-card"><h2>${tr('Создать пару', 'Start a pair')}</h2>
-        <p class="tm-muted">${tr('Получишь код из 6 букв. Отправь его партнёру.', "You'll get a 6-letter code. Send it to your partner.")}</p>
-        <button class="tm-btn" data-act="create">${tr('Создать и получить код', 'Create and get a code')}</button></div>
-        <div class="tm-card"><h2>${tr('У меня есть код', 'I have a code')}</h2>
-        <div class="tm-row"><input class="tm-input tm-code" id="tmCode" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="ABC234">
-        <button class="tm-btn" data-act="join">${tr('Присоединиться', 'Join')}</button></div></div>`;
+      // 1) not in a pair
+      state = 'none';
+      html += `<div class="tm-card tm-intro">
+        <h2>${tr('Тренируйтесь вдвоём', 'Train together')}</h2>
+        <ol class="tm-steps">
+          <li>${tr('Один нажимает <b>«Пригласить»</b> и отправляет код.', 'One of you taps <b>Invite</b> and sends the code.')}</li>
+          <li>${tr('Второй вводит этот код <b>ниже</b> у себя.', 'The other enters that code <b>below</b>.')}</li>
+          <li>${tr('Готово: вы видите прогресс друг друга и можете толкать на тренировку.', "Done: you see each other's progress and can nudge each other.")}</li>
+        </ol>
+        ${nameField}
+        <button class="tm-btn" data-act="create">${tr('Пригласить партнёра', 'Invite your partner')}</button></div>
+        <div class="tm-or">${tr('или', 'or')}</div>
+        ${joinBox(tr('Партнёр уже прислал код?', 'Got a code from your partner?'), '')}`;
+    } else if (!paired()) {
+      // 2) I made a pair, nobody joined yet
+      state = 'waiting';
+      html += `<div class="tm-card tm-invite">
+        <p class="tm-muted">${tr('Код для партнёра', 'Code for your partner')}</p>
+        <div class="tm-codebox tm-big">${esc(S.state().code || '—')}</div>
+        <button class="tm-btn" data-act="share">${tr('Отправить код', 'Send the code')}</button>
+        <p class="tm-wait">⏳ ${tr('Ждём, пока партнёр введёт код у себя: вкладка «Вместе» → поле «Партнёр уже прислал код?». Экран обновится сам.', 'Waiting for your partner to enter it: Together tab → "Got a code from your partner?". This screen updates by itself.')}</p>
+        </div>
+        ${joinBox(tr('Партнёр тоже создал код?', 'Did your partner make a code too?'), tr('Тогда введи его код здесь, и вы окажетесь в одной паре. Достаточно одного кода.', "Then enter their code here and you'll be in one pair. One code is enough."))}
+        <button class="tm-link" data-act="leave">${tr('Отменить приглашение', 'Cancel the invite')}</button>`;
     } else {
+      // 3) paired
+      state = 'paired';
       html += `<div id="tmMembers"></div>
         <div class="tm-card"><h2>${tr('Сообщение к толчку', 'Message with your nudge')}</h2>
         <input class="tm-input" id="tmMsg" maxlength="140" placeholder="${tr('Необязательно, напр. «Жду тебя на коврике!»', 'Optional, e.g. "See you on the mat!"')}"></div>
         <div id="tmRewards"></div>
         <div id="tmRewardForm"></div>
-        <div id="tmMe"></div>
         ${notifHTML()}
-        <div class="tm-card"><h2>${tr('Код пары', 'Pair code')}</h2>
-        <p class="tm-muted">${tr('Партнёр вводит этот код во вкладке «Вместе».', 'Your partner enters this code in the Together tab.')}</p>
-        <div class="tm-row"><span class="tm-codebox">${esc(S.state().code || '—')}</span><button class="tm-btn tm-ghost" data-act="share">${tr('Отправить', 'Share')}</button></div>
-        <button class="tm-link" data-act="leave">${tr('Выйти из пары', 'Leave the pair')}</button></div>`;
+        <details class="tm-card tm-more"><summary>${tr('Как тебя видит партнёр', 'What your partner sees')}</summary><div id="tmMe"></div></details>
+        <details class="tm-card tm-more"><summary>${tr('Пара', 'Pair')}</summary>
+          <p class="tm-muted">${tr('Код пары (например, для второго телефона):', 'Pair code (e.g. for another phone):')} <b class="tm-code">${esc(S.state().code || '—')}</b></p>
+          <div class="tm-row"><button class="tm-btn tm-ghost" data-act="share">${tr('Отправить код', 'Send the code')}</button>
+          <button class="tm-link" data-act="leave">${tr('Выйти из пары', 'Leave the pair')}</button></div>
+        </details>`;
     }
+    if (configured && state !== 'off') html += diagHTML(state);
     html += '</div>';
-    el.innerHTML = html;
+    el.innerHTML = `<div class="tm-state-${state}">${html}</div>`;
     drawMembers();
     drawRewards();
     drawRewardForm();
     bind();
+    const ci = el.querySelector('#tmCode');
+    if (ci) ci.oninput = () => { const v = ci.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v !== ci.value) ci.value = v; };
+  }
+
+  // "Something not working?": facts to send in a screenshot
+  function diagHTML(state) {
+    const st = S ? S.state() : {};
+    const short = v => (v ? String(v).slice(0, 6) : '—');
+    const rows = [
+      [tr('Состояние', 'State'), state],
+      [tr('Мой ID', 'My ID'), short(st.uid)],
+      [tr('Пара', 'Pair'), st.teamId ? `${short(st.teamId)} · ${st.code || '—'}` : '—'],
+      [tr('Людей в паре', 'People in the pair'), team ? team.length : '—'],
+      [tr('Сеть', 'Network'), navigator.onLine ? tr('есть', 'online') : tr('нет', 'offline')],
+      [tr('Версия', 'Version'), 'together-2'],
+    ];
+    const e = err || lastErr;
+    if (e) rows.push([tr('Последняя ошибка', 'Last error'), (e.code || '') + ' ' + errText(e)]);
+    return `<details class="tm-diag"><summary>${tr('Что-то не работает?', 'Something not working?')}</summary>
+      <p class="tm-small tm-muted">${tr('Сделай скриншот этого блока на обоих телефонах и пришли разработчику.', 'Take a screenshot of this on both phones and send it to the developer.')}</p>
+      <table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>
+      <button class="tm-btn tm-ghost tm-sm" data-act="reconnect">${tr('Переподключиться', 'Reconnect')}</button></details>`;
   }
 
   function notifHTML() {
@@ -235,12 +297,11 @@
     if (members === null) { box.innerHTML = `<div class="tm-card tm-muted">${tr('Загружаю…', 'Loading…')}</div>`; return; }
     const others = members.filter(m => !m.me), me = members.filter(m => m.me);
     let html = others.map(memberCard).join('');
-    if (!others.length) html += `<div class="tm-card"><h2>${tr('Ждём партнёра', 'Waiting for your partner')}</h2>
-      <p class="tm-muted">${tr('Отправь код пары (ниже). Когда партнёр присоединится, его прогресс появится здесь.', "Send the pair code (below). Once your partner joins, their progress shows up here.")}</p>
-      <button class="tm-btn" data-act="share">${tr('Отправить код', 'Send the code')}</button></div>`;
+    if (!others.length) html += `<div class="tm-card"><h2>🤝 ${tr('Партнёр подключился', 'Your partner joined')}</h2>
+      <p class="tm-muted">${tr('Его прогресс появится, как только он откроет приложение.', 'Their progress shows up once they open the app.')}</p></div>`;
     box.innerHTML = html;
     const meBox = el.querySelector('#tmMe');
-    if (meBox) meBox.innerHTML = me.length ? `<p class="tm-muted tm-small" style="margin:6px 0">${tr('Так тебя видит партнёр:', 'This is what your partner sees:')}</p>` + me.map(memberCard).join('') : '';
+    if (meBox) meBox.innerHTML = me.length ? me.map(memberCard).join('') : `<p class="tm-muted">${tr('Пока нет данных.', 'No data yet.')}</p>`;
     for (const b of box.querySelectorAll('[data-nudge]')) b.onclick = () => nudge(b.dataset.nudge, b.dataset.kind);
     for (const b of box.querySelectorAll('[data-remove]')) b.onclick = async () => {
       if (!confirm(tr(`Убрать ${nameOf(b.dataset.remove)} из пары?`, `Remove ${nameOf(b.dataset.remove)} from the pair?`))) return;
@@ -357,7 +418,7 @@
   }
 
   // form: who, goal, prize
-  const RF = { to: null, goal: 'week', count: 3, days: 7, amount: '', text: '' };
+  const RF = { to: null, goal: 'week', count: 3, days: 7, amount: '', text: '', open: false };
   function goalRange() {
     const t = today();
     if (RF.goal === 'today') return { count: 1, start: t, until: t };
@@ -375,7 +436,7 @@
     const g = goalRange();
     const amounts = [50, 100, 200, 500];
     const ideas = HW.lang === 'en' ? ['🍽 Dinner out', '🎬 Cinema', '🌳 A trip to the park', '🎁 A gift', '💐 Flowers'] : ['🍽 Ужин в ресторане', '🎬 Кино', '🌳 Поездка в парк', '🎁 Подарок', '💐 Цветы'];
-    box.innerHTML = `<div class="tm-card"><h2>${tr('Пообещать приз', 'Promise a prize')}</h2>
+    box.innerHTML = `<details class="tm-card tm-more tm-rf"${RF.open ? ' open' : ''}><summary>🎁 ${tr('Пообещать приз', 'Promise a prize')}</summary>
       ${os.length > 1 ? `<select class="tm-input" id="rfTo">${os.map(o => `<option value="${esc(o.uid)}"${o.uid === RF.to ? ' selected' : ''}>${esc(o.name || '—')}</option>`).join('')}</select>` : `<p class="tm-muted">${tr('Для', 'For')} <b>${esc(os[0].name || tr('партнёра', 'your partner'))}</b></p>`}
       <span class="tm-label">${tr('Задание', 'Task')}</span>
       <div class="tm-pills">${chip('goal', 'today', tr('Тренировка сегодня', 'Workout today'))}${chip('goal', 'week', tr('До воскресенья', 'By Sunday'))}${chip('goal', 'custom', tr('Своё', 'Custom'))}</div>
@@ -387,7 +448,8 @@
       <div class="tm-row"><input class="tm-input" id="rfAmount" type="number" inputmode="numeric" min="0" max="100000" placeholder="${tr('Сумма, сомони', 'Amount, somoni')}" value="${esc(RF.amount)}"></div>
       <div class="tm-pills">${ideas.map(i => chip('text', i, i)).join('')}</div>
       <input class="tm-input" id="rfText" maxlength="80" placeholder="${tr('Или своё: «отвезу на Искандеркуль»', 'Or your own: "a weekend trip"')}" value="${esc(RF.text)}">
-      <button class="tm-btn" id="rfGo">🎁 ${tr('Пообещать', 'Promise it')}</button></div>`;
+      <button class="tm-btn" id="rfGo">🎁 ${tr('Пообещать', 'Promise it')}</button></details>`;
+    box.querySelector('details').ontoggle = e => { RF.open = e.target.open; };
     const sync = () => {
       const c = box.querySelector('#rfCount'), d = box.querySelector('#rfDays');
       if (c) RF.count = c.value; if (d) RF.days = d.value;
@@ -412,7 +474,7 @@
       const btn = box.querySelector('#rfGo'); btn.disabled = true;
       try {
         await S.createReward({ to: RF.to, prize: text || '💰', amount, count: g.count, start: g.start, until: g.until });
-        Object.assign(RF, { amount: '', text: '' });
+        Object.assign(RF, { amount: '', text: '', open: false });
         toast(tr('Приз обещан 🎁 Партнёр получит уведомление', 'Prize promised 🎁 Your partner will be notified'));
         drawRewardForm();
       } catch (e) { console.warn(e); toast(errText(e)); btn.disabled = false; }
@@ -435,8 +497,8 @@
 
   async function share() {
     const code = S && S.state().code; if (!code) return;
-    const text = tr(`Давай тренироваться вместе! Открой ${HW.ROOT}, вкладка «Вместе» → «У меня есть код», код: ${code}`,
-      `Let's train together! Open ${HW.ROOT}, Together tab → "I have a code", code: ${code}`);
+    const text = tr(`Давай тренироваться вместе! 💪\nКод пары: ${code}\nОткрой наше приложение → вкладка «Вместе» → «Партнёр уже прислал код?» → введи код.\nЕсли приложения ещё нет: ${HW.ROOT}`,
+      `Let's train together! 💪\nPair code: ${code}\nOpen our app → Together tab → "Got a code from your partner?" → enter the code.\nNo app yet? ${HW.ROOT}`);
     if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(text); toast(tr('Скопировано', 'Copied')); } catch { prompt(tr('Скопируй и отправь:', 'Copy and send:'), text); }
   }
@@ -452,20 +514,27 @@
   function bind() {
     const on = (act, fn) => { for (const b of el.querySelectorAll(`[data-act="${act}"]`)) b.onclick = async () => { if (busy) return; busy = true; b.disabled = true; try { await fn(); } finally { busy = false; b.disabled = false; } }; };
     on('retry', () => { start(); draw(); });
+    on('reconnect', () => { location.reload(); });
     on('create', async () => {
       if (!saveNameFromInput()) return;
-      try { await S.createTeam(); subscribe(); publishNow(); draw(); } catch (e) { console.warn(e); toast(errText(e)); }
+      try { await S.createTeam(); lastErr = null; subscribe(); publishNow(); draw(); } catch (e) { console.warn(e); lastErr = e; toast(errText(e)); draw(); }
     });
     on('join', async () => {
       if (!saveNameFromInput()) return;
       const code = el.querySelector('#tmCode').value;
       if (!code.trim()) return toast(tr('Введи код партнёра', "Enter your partner's code"));
-      try { await S.joinTeam(code); subscribe(); publishNow(); draw(); toast(tr('Готово! Вы в паре 🤝', "Done! You're paired 🤝")); }
-      catch (e) { console.warn(e); toast(e.code === 'bad-code' ? tr('Такого кода нет. Проверь буквы.', 'No such code. Check the letters.') : errText(e)); }
+      try { await S.joinTeam(code); lastErr = null; subscribe(); publishNow(); draw(); toast(tr('Готово! Вы в паре 🤝', "Done! You're paired 🤝")); }
+      catch (e) {
+        console.warn(e); lastErr = e;
+        const m = { 'bad-code': tr('Такого кода нет. Проверь буквы: код из 6 знаков, например ABC234.', 'No such code. Check the letters: 6 characters, like ABC234.'),
+          'own-code': tr('Это твой собственный код. Его нужно отправить партнёру, а ввести — его код.', "That's your own code. Send it to your partner; enter theirs here."),
+          'dead-code': tr('Этот код больше не действует. Попроси партнёра прислать новый.', 'This code no longer works. Ask your partner for a new one.') }[e.code];
+        toast(m || errText(e)); draw();
+      }
     });
     on('share', share);
     on('leave', async () => {
-      if (!confirm(tr('Выйти из пары? Партнёр перестанет видеть твой прогресс.', 'Leave the pair? Your partner will stop seeing your progress.'))) return;
+      if (paired() && !confirm(tr('Выйти из пары? Партнёр перестанет видеть твой прогресс.', 'Leave the pair? Your partner will stop seeing your progress.'))) return;
       await S.leaveTeam(); subscribe(); draw();
     });
     on('push', async () => {

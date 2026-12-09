@@ -79,16 +79,49 @@ export async function createTeam() {
   return { teamId, code };
 }
 
+const err = code => { const e = new Error(code); e.code = code; return e; };
+
+// Join the pair behind a partner's code. Works even if I already made my own (empty) pair:
+// that one is left first, so "we both pressed Create" fixes itself.
 export async function joinTeam(rawCode) {
   const code = String(rawCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 6) throw err('bad-code');
   const inv = await F.getDoc(F.doc(db, 'invites', code));
-  if (!inv.exists()) { const e = new Error('bad-code'); e.code = 'bad-code'; throw e; }
+  if (!inv.exists()) throw err('bad-code');
   const id = inv.data().teamId;
+  if (id === teamId) throw err('own-code');
+  const old = teamId;
   await F.updateDoc(F.doc(db, 'teams', id), { members: F.arrayUnion(uid) });
+  // a code whose pair is empty (everyone left) would leave me waiting forever
+  const t = await F.getDoc(F.doc(db, 'teams', id));
+  const others = (t.data().members || []).filter(m => m !== uid);
+  if (!others.length) {
+    try { await F.updateDoc(F.doc(db, 'teams', id), { members: F.arrayRemove(uid) }); } catch {}
+    throw err('dead-code');
+  }
+  if (old) { // leave my previous pair
+    try { await F.deleteDoc(F.doc(db, 'teams', old, 'members', uid)); } catch {}
+    try { await F.updateDoc(F.doc(db, 'teams', old), { members: F.arrayRemove(uid) }); } catch {}
+  }
   await F.setDoc(F.doc(db, 'users', uid), { teamId: id }, { merge: true });
   teamId = id;
-  setLocal({ teamId, code, lastPublished: null });
+  setLocal({ teamId, code: t.data().code || code, lastPublished: null });
   return { teamId, code };
+}
+
+// The pair itself: who is in it right now (cb gets an array of uids).
+export function watchTeam(cb, onError) {
+  if (!teamId) return () => {};
+  return F.onSnapshot(F.doc(db, 'teams', teamId), snap => {
+    if (!snap.exists()) return cb([]);
+    const d = snap.data();
+    if (d.code) setLocal({ code: d.code });
+    cb(d.members || []);
+  }, e => {
+    // removed from the pair by the other person: reading it is no longer allowed
+    if (e.code === 'permission-denied') { forgetTeam().then(() => cb(null)); return; }
+    if (onError) onError(e);
+  });
 }
 
 export async function leaveTeam() {

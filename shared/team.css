@@ -80,3 +80,21 @@
 .tm-person { gap: 8px; }
 .tm-plain { font: inherit; background: none; border: 0; padding: 0; color: var(--tm-fg); text-align: left; cursor: pointer; gap: 10px; }
 .tm [hidden] { display: none !important; }
+/* together: states */
+.tm-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.tm-or { text-align: center; color: var(--tm-muted); font-size: .9rem; margin: -4px 0; }
+.tm-invite { align-items: center; text-align: center; }
+.tm-invite .tm-btn { align-self: stretch; }
+.tm-codebox.tm-big { flex: none; font-size: 2.4rem; letter-spacing: .3em; padding-left: .3em; user-select: all; -webkit-user-select: all; }
+.tm-wait { font-size: .95rem; color: var(--tm-muted); }
+.tm-more > summary, .tm-diag > summary { cursor: pointer; font-weight: 700; list-style: none; }
+.tm-more > summary::-webkit-details-marker, .tm-diag > summary::-webkit-details-marker { display: none; }
+.tm-more > summary::after { content: " ▾"; color: var(--tm-muted); }
+.tm-more[open] > summary::after { content: " ▴"; }
+.tm-diag { font-size: .85rem; color: var(--tm-muted); padding: 4px 2px 12px; display: flex; flex-direction: column; gap: 8px; }
+.tm-diag > summary { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.tm-diag table { border-collapse: collapse; width: 100%; margin: 6px 0; }
+.tm-diag td { padding: 4px 0; border-top: 1px solid var(--tm-line); word-break: break-all; }
+.tm-diag td:first-child { width: 42%; padding-right: 8px; word-break: normal; }
+.tm-rf > summary { font-size: 1.1rem; }
+.tm-rf[open] > summary { margin-bottom: 4px; }
